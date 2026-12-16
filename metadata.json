@@ -1,0 +1,8 @@
+{
+  "name": "2027 客製桌曆工作室",
+  "description": "結合圖片縮放裁切、多款版型風格與字型設計的 2027 客製桌曆產生器，支援即時預覽、高畫質匯出與設定分享。",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

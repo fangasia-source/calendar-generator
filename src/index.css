@@ -1,0 +1,123 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --ui-bg: #0a0a0c;
+  --ui-glass: rgba(24, 24, 29, 0.72);
+  --ui-border: rgba(255, 255, 255, 0.08);
+  --cal-zoom: 0.85;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: "Plus Jakarta Sans", "Noto Sans TC", -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--ui-bg);
+    color: #f4f4f6;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+}
+
+/* Custom thin dark scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+/* Calendar Sheet Millimeter Engine */
+.calendar-sheet-wrap {
+  width: calc(var(--cal-w) * var(--cal-zoom));
+  height: calc(var(--cal-h) * var(--cal-zoom));
+  flex: 0 0 auto;
+  position: relative;
+}
+
+.calendar-sheet {
+  width: var(--cal-w);
+  height: var(--cal-h);
+  transform: scale(var(--cal-zoom));
+  transform-origin: top left;
+  background-color: var(--cal-paper);
+  color: var(--cal-ink);
+  font-family: var(--cal-zh);
+  padding: calc(var(--cal-margin) + var(--cal-binding)) var(--cal-margin) var(--cal-margin);
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  font-variant-numeric: lining-nums tabular-nums;
+  box-sizing: border-box;
+}
+
+.calendar-sheet * {
+  box-sizing: border-box;
+}
+
+/* Print Overrides: exact physical mm output with zero UI chrome */
+@media print {
+  html,
+  body {
+    width: var(--cal-w) !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-container {
+    display: block !important;
+    position: static !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+  }
+
+  .calendar-sheet-wrap {
+    width: var(--cal-w) !important;
+    height: var(--cal-h) !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .calendar-sheet-wrap:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
+  .calendar-sheet {
+    transform: none !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+  }
+
+  .photo-placeholder-text {
+    color: transparent !important;
+    font-size: 0 !important;
+  }
+}

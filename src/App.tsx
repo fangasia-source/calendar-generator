@@ -1,0 +1,567 @@
+import { ArrowLeft, ArrowRight, Crop, Eye, ZoomIn, ZoomOut } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { CalendarSheet } from './components/CalendarSheet';
+import { ControlSidebar } from './components/ControlSidebar';
+import { ExportPreviewModal } from './components/ExportPreviewModal';
+import { PhotoCropModal } from './components/PhotoCropModal';
+import { TopBar } from './components/TopBar';
+import {
+  CALENDAR_STYLES,
+  DEFAULT_BLESSINGS,
+  DEFAULT_CONFIG,
+  PAPER_SIZES,
+  createEmptyPhotos,
+  createSamplePhotos,
+} from './data/calendar2027';
+import type {
+  CalendarConfig,
+  FontId,
+  PhotoSlot,
+  StyleId,
+  ViewMode,
+  WizardStep,
+} from './types/calendar';
+import { renderCalendarPageToPngBlob } from './utils/canvasExport';
+import { decodeConfigFromUrl, encodeConfigToShareUrl, processImageFile } from './utils/shareState';
+
+const MOBILE_NEXT_LABELS: Record<WizardStep, string> = {
+  1: '下一步：匯入照片',
+  2: '下一步：封面文字',
+  3: '下一步：預覽輸出',
+  4: '開啟預覽與輸出',
+};
+
+export default function App() {
+  const [config, setConfig] = useState<CalendarConfig>(() => decodeConfigFromUrl() ?? DEFAULT_CONFIG);
+  const [photos, setPhotos] = useState<PhotoSlot[]>(() => createSamplePhotos());
+  const [currentStep, setCurrentStep] = useState<WizardStep>(1);
+  const [viewMode, setViewMode] = useState<ViewMode>('grid');
+  const [activeMonth, setActiveMonth] = useState<number>(0); // 0..11
+  const [singlePageIndex, setSinglePageIndex] = useState<number>(0); // 0=cover, 1..12=month
+  const [zoomPercent, setZoomPercent] = useState<number>(75);
+  const [userZoomed, setUserZoomed] = useState<boolean>(false);
+  const [processing, setProcessing] = useState<boolean>(false);
+  const [toastMessage, setToastMessage] = useState<string>('');
+
+  const [cropModalOpen, setCropModalOpen] = useState<boolean>(false);
+  const [cropMonthIndex, setCropMonthIndex] = useState<number>(0);
+  const [exportModalOpen, setExportModalOpen] = useState<boolean>(false);
+
+  const bulkInputRef = useRef<HTMLInputElement>(null);
+  const singleInputRef = useRef<HTMLInputElement>(null);
+  const pendingMonthRef = useRef<number>(0);
+  const stageRef = useRef<HTMLDivElement>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+  };
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timer = setTimeout(() => setToastMessage(''), 3200);
+    return () => clearTimeout(timer);
+  }, [toastMessage]);
+
+  useEffect(() => {
+    const styleEl = document.getElementById('print-page-style');
+    if (styleEl) {
+      styleEl.textContent = `@page { size: ${config.size} portrait; margin: 0; }`;
+    }
+  }, [config.size]);
+
+  useEffect(() => {
+    if (userZoomed) return;
+    const fit = () => {
+      const el = stageRef.current;
+      if (!el) return;
+      const paper = PAPER_SIZES[config.size];
+      const mmPx = (paper.w * 96) / 25.4;
+      const available = el.clientWidth - 48;
+      if (available <= 0) return;
+
+      const targetCols = viewMode === 'grid' && available > 900 ? 2 : 1;
+      const perSheetAvail = targetCols === 2 ? (available - 28) / 2 : available;
+      const computed = Math.max(35, Math.min(100, Math.floor((perSheetAvail / mmPx) * 100)));
+      setZoomPercent(computed);
+    };
+
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [config.size, viewMode, userZoomed]);
+
+  useEffect(() => {
+    const hasCustom = photos.some((p) => p.url && !p.isSample);
+    if (!hasCustom) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [photos]);
+
+  const handleUpdateConfig = (patch: Partial<CalendarConfig>) => {
+    setConfig((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handleSelectStyle = (styleId: StyleId) => {
+    const styleSpec = CALENDAR_STYLES[styleId];
+    setConfig((prev) => ({
+      ...prev,
+      style: styleId,
+      font: styleSpec.defaultFont,
+      accentColor: prev.colorCustomized ? prev.accentColor : styleSpec.defaultColor,
+    }));
+  };
+
+  const handleSelectFont = (fontId: FontId) => {
+    setConfig((prev) => ({ ...prev, font: fontId }));
+  };
+
+  const handleUpdatePhoto = (monthIndex: number, patch: Partial<PhotoSlot>) => {
+    setPhotos((prev) =>
+      prev.map((item, idx) => (idx === monthIndex ? { ...item, ...patch } : item))
+    );
+  };
+
+  const handleUpdatePhotoFocus = (monthIndex: number, focusX: number, focusY: number) => {
+    setPhotos((prev) =>
+      prev.map((item, idx) =>
+        idx === monthIndex ? { ...item, focusX, focusY } : item
+      )
+    );
+  };
+
+  const handleTriggerSingleUpload = (monthIndex: number) => {
+    if (processing) return;
+    pendingMonthRef.current = monthIndex;
+    singleInputRef.current?.click();
+  };
+
+  const handleFilesSelected = async (files: FileList | null, onlyMonth: number | null) => {
+    if (!files || files.length === 0 || processing) return;
+
+    if (onlyMonth === null && files.length !== 12) {
+      showToast(`請一次選擇 12 張圖片；目前選取了 ${files.length} 張。`);
+      return;
+    }
+
+    setProcessing(true);
+    const ordered =
+      onlyMonth === null
+        ? Array.from(files).sort((a, b) =>
+            a.name.localeCompare(b.name, 'zh-Hant', { numeric: true, sensitivity: 'base' })
+          )
+        : [files[0]];
+
+    const failures: string[] = [];
+    const nextPhotos = [...photos];
+
+    try {
+      for (let i = 0; i < ordered.length; i++) {
+        const targetIdx = onlyMonth === null ? i : onlyMonth;
+        showToast(`正在處理第 ${targetIdx + 1} 月圖片…`);
+        try {
+          const processed = await processImageFile(ordered[i]);
+          const prevUrl = nextPhotos[targetIdx].url;
+          if (prevUrl && prevUrl.startsWith('blob:')) {
+            URL.revokeObjectURL(prevUrl);
+          }
+          nextPhotos[targetIdx] = processed;
+        } catch {
+          failures.push(`${targetIdx + 1} 月`);
+        }
+      }
+      setPhotos(nextPhotos);
+      if (onlyMonth !== null) {
+        setActiveMonth(onlyMonth);
+        setSinglePageIndex(onlyMonth + 1);
+      }
+      showToast(
+        failures.length > 0
+          ? `${failures.join('、')} 無法讀取，請確認為 JPEG、PNG 或 WebP 格式。`
+          : '圖片已套用，可拖曳主圖或開啟裁切調整範圍。'
+      );
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const handleLoadSamplePhotos = () => {
+    photos.forEach((p) => {
+      if (p.url && p.url.startsWith('blob:')) URL.revokeObjectURL(p.url);
+    });
+    setPhotos(createSamplePhotos());
+    showToast('已載入四季示範攝影作品');
+  };
+
+  const handleClearAllPhotos = () => {
+    photos.forEach((p) => {
+      if (p.url && p.url.startsWith('blob:')) URL.revokeObjectURL(p.url);
+    });
+    setPhotos(createEmptyPhotos());
+    showToast('已清空所有月份圖片');
+  };
+
+  const handleOpenCropModal = (monthIndex: number) => {
+    setActiveMonth(monthIndex);
+    setCropMonthIndex(monthIndex);
+    setCropModalOpen(true);
+  };
+
+  const handleShareLink = async () => {
+    try {
+      const shareUrl = encodeConfigToShareUrl(config);
+      await navigator.clipboard.writeText(shareUrl);
+      showToast('已複製版型與設定分享連結');
+    } catch {
+      showToast('已更新網址，請點擊「預覽與輸出」分享圖卡');
+    }
+  };
+
+  const handleDownloadActivePng = async () => {
+    showToast(`正在合成 ${activeMonth + 1} 月高畫質 PNG…`);
+    try {
+      const blob = await renderCalendarPageToPngBlob(activeMonth + 1, config, photos);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `2027-calendar-m${String(activeMonth + 1).padStart(2, '0')}-${config.size}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast(`已下載 ${activeMonth + 1} 月高畫質 PNG`);
+    } catch {
+      showToast('PNG 下載失敗，請稍後再試');
+    }
+  };
+
+  const handlePrint = async () => {
+    try {
+      await document.fonts.ready;
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          window.print();
+        });
+      });
+    } catch {
+      window.print();
+    }
+  };
+
+  const pageIndices = config.includeCover
+    ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+
+  const effectiveSinglePage =
+    !config.includeCover && singlePageIndex === 0 ? 1 : singlePageIndex;
+
+  return (
+    <div className="min-h-screen bg-[#0A0A0C] text-zinc-100 flex flex-col">
+      {/* Hidden File Inputs */}
+      <input
+        ref={bulkInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          void handleFilesSelected(e.target.files, null);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={singleInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          void handleFilesSelected(e.target.files, pendingMonthRef.current);
+          e.target.value = '';
+        }}
+      />
+
+      {/* Top Navigation Bar */}
+      <TopBar
+        viewMode={viewMode}
+        onChangeViewMode={(mode) => {
+          setViewMode(mode);
+          setUserZoomed(false);
+        }}
+        onOpenCropActive={() => handleOpenCropModal(activeMonth)}
+        onShareLink={() => void handleShareLink()}
+        onOpenExportPreview={() => setExportModalOpen(true)}
+      />
+
+      {/* Main Studio Workspace */}
+      <div className="flex-1 flex flex-col lg:flex-row">
+        <ControlSidebar
+          currentStep={currentStep}
+          onChangeStep={setCurrentStep}
+          config={config}
+          photos={photos}
+          activeMonth={activeMonth}
+          processing={processing}
+          onUpdateConfig={handleUpdateConfig}
+          onSelectStyle={handleSelectStyle}
+          onSelectFont={handleSelectFont}
+          onSelectMonth={(idx) => {
+            setActiveMonth(idx);
+            setSinglePageIndex(idx + 1);
+          }}
+          onPreviewCover={() => {
+            setViewMode('single');
+            setSinglePageIndex(0);
+          }}
+          onOpenCropModal={handleOpenCropModal}
+          onTriggerBulkUpload={() => bulkInputRef.current?.click()}
+          onTriggerSingleUpload={handleTriggerSingleUpload}
+          onUpdatePhoto={handleUpdatePhoto}
+          onLoadSamplePhotos={handleLoadSamplePhotos}
+          onClearAllPhotos={handleClearAllPhotos}
+          onUpdateBlessing={(idx, val) => {
+            setConfig((prev) => ({
+              ...prev,
+              blessings: prev.blessings.map((b, i) => (i === idx ? val : b)),
+            }));
+          }}
+          onResetBlessings={() =>
+            handleUpdateConfig({ blessings: [...DEFAULT_BLESSINGS] })
+          }
+          onOpenExportPreview={() => setExportModalOpen(true)}
+          onPrint={() => void handlePrint()}
+          onDownloadActivePng={() => void handleDownloadActivePng()}
+          onShareLink={() => void handleShareLink()}
+        />
+
+        {/* Preview Stage */}
+        <main ref={stageRef} className="flex-1 min-w-0 flex flex-col print-only-container">
+          {/* Preview Toolbar */}
+          <div className="no-print sticky top-14 z-20 px-4 sm:px-6 py-2.5 bg-[#0A0A0C]/80 backdrop-blur-md border-b border-white/[0.06] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="flex items-center p-0.5 rounded-lg bg-white/[0.05] border border-white/[0.08]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setViewMode('grid');
+                    setUserZoomed(false);
+                  }}
+                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    viewMode === 'grid'
+                      ? 'bg-white text-zinc-950'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  全部頁面
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setViewMode('single');
+                    setUserZoomed(false);
+                  }}
+                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    viewMode === 'single'
+                      ? 'bg-white text-zinc-950'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  單頁檢視
+                </button>
+              </div>
+
+              <span className="text-xs text-zinc-400 whitespace-nowrap tabular-nums">
+                {pageIndices.length} 頁 · {PAPER_SIZES[config.size].label}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleOpenCropModal(activeMonth)}
+                className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs text-zinc-200 flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              >
+                <Crop className="w-3.5 h-3.5" />
+                <span>裁切 {activeMonth + 1} 月</span>
+              </button>
+
+              <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.04] border border-white/[0.08]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUserZoomed(true);
+                    setZoomPercent((z) => Math.max(30, z - 10));
+                  }}
+                  className="text-zinc-400 hover:text-white cursor-pointer"
+                  aria-label="縮小預覽"
+                >
+                  <ZoomOut className="w-3.5 h-3.5" />
+                </button>
+                <input
+                  type="range"
+                  min={30}
+                  max={120}
+                  value={zoomPercent}
+                  onChange={(e) => {
+                    setUserZoomed(true);
+                    setZoomPercent(Number(e.target.value));
+                  }}
+                  className="w-20 accent-white cursor-pointer"
+                  aria-label="預覽縮放"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUserZoomed(true);
+                    setZoomPercent((z) => Math.min(120, z + 10));
+                  }}
+                  className="text-zinc-400 hover:text-white cursor-pointer"
+                  aria-label="放大預覽"
+                >
+                  <ZoomIn className="w-3.5 h-3.5" />
+                </button>
+                <span className="text-[11px] text-zinc-300 tabular-nums w-8 text-right">
+                  {zoomPercent}%
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Horizontal Month Strip in Single Page Mode */}
+          {viewMode === 'single' && (
+            <div className="no-print px-4 py-2.5 border-b border-white/[0.06] bg-[#0E0E12] overflow-x-auto">
+              <div className="flex items-center justify-start sm:justify-center gap-1.5 min-w-max mx-auto">
+                {pageIndices.map((idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => {
+                      setSinglePageIndex(idx);
+                      if (idx > 0) setActiveMonth(idx - 1);
+                    }}
+                    className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      effectiveSinglePage === idx
+                        ? 'bg-white text-zinc-950'
+                        : 'bg-white/[0.04] text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.08]'
+                    }`}
+                  >
+                    {idx === 0 ? '封面' : `${idx} 月`}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Sheets Canvas */}
+          <div className="flex-1 p-4 sm:p-7 pb-32 lg:pb-12 flex flex-wrap justify-center items-start gap-6 print:block print:p-0">
+            {pageIndices.map((pageIdx) => {
+              const hiddenInSingleMode =
+                viewMode === 'single' && effectiveSinglePage !== pageIdx;
+
+              return (
+                <div
+                  key={pageIdx}
+                  className={hiddenInSingleMode ? 'hidden print:block' : 'block'}
+                >
+                  <CalendarSheet
+                    pageIndex={pageIdx}
+                    config={config}
+                    photos={photos}
+                    zoomScale={zoomPercent / 100}
+                    activeMonth={activeMonth}
+                    onSelectMonth={(m) => {
+                      setActiveMonth(m);
+                      setSinglePageIndex(m + 1);
+                    }}
+                    onUpdatePhotoFocus={handleUpdatePhotoFocus}
+                    onOpenCropModal={handleOpenCropModal}
+                    onTriggerUploadMonth={handleTriggerSingleUpload}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </main>
+      </div>
+
+      {/* Mobile Thumb-Zone Sticky Guided Wizard Bar */}
+      <div className="no-print lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#0A0A0C]/90 backdrop-blur-xl border-t border-white/[0.08] px-4 pt-2.5 pb-[calc(12px+env(safe-area-inset-bottom))] flex items-center gap-2">
+        {currentStep > 1 && (
+          <button
+            type="button"
+            onClick={() => setCurrentStep((s) => (s - 1) as WizardStep)}
+            className="min-h-[44px] px-3.5 rounded-[12px] bg-white/[0.08] border border-white/[0.1] text-white text-xs font-medium flex items-center gap-1 whitespace-nowrap cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>上一步</span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            if (currentStep < 4) {
+              setCurrentStep((s) => (s + 1) as WizardStep);
+            } else {
+              setExportModalOpen(true);
+            }
+          }}
+          className="flex-1 min-h-[44px] px-4 rounded-[12px] bg-white text-zinc-950 font-semibold text-sm flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+        >
+          <span>{MOBILE_NEXT_LABELS[currentStep]}</span>
+          {currentStep < 4 ? (
+            <ArrowRight className="w-4 h-4" />
+          ) : (
+            <Eye className="w-4 h-4" />
+          )}
+        </button>
+      </div>
+
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="no-print fixed bottom-20 lg:bottom-6 right-4 sm:right-6 z-40 max-w-sm px-4 py-2.5 rounded-[12px] bg-zinc-900/95 backdrop-blur-xl border border-white/15 text-xs text-zinc-100 shadow-2xl"
+        >
+          {toastMessage}
+        </div>
+      )}
+
+      {/* Photo Crop & Zoom Modal */}
+      <PhotoCropModal
+        isOpen={cropModalOpen}
+        monthIndex={cropMonthIndex}
+        photos={photos}
+        paperSize={config.size}
+        styleId={config.style}
+        onClose={() => setCropModalOpen(false)}
+        onChangeMonth={(idx) => {
+          setCropMonthIndex(idx);
+          setActiveMonth(idx);
+          setSinglePageIndex(idx + 1);
+        }}
+        onUpdatePhoto={handleUpdatePhoto}
+        onTriggerUpload={handleTriggerSingleUpload}
+      />
+
+      {/* Pre-Output Preview, PNG Export & Share Modal */}
+      <ExportPreviewModal
+        isOpen={exportModalOpen}
+        initialPageIndex={viewMode === 'single' ? effectiveSinglePage : config.includeCover ? 0 : 1}
+        config={config}
+        photos={photos}
+        onClose={() => setExportModalOpen(false)}
+        onPrint={() => void handlePrint()}
+        onSelectMonth={(idx) => {
+          setActiveMonth(idx);
+          setSinglePageIndex(idx + 1);
+        }}
+        onUpdatePhotoFocus={handleUpdatePhotoFocus}
+        onOpenCropModal={handleOpenCropModal}
+        onTriggerUploadMonth={handleTriggerSingleUpload}
+      />
+    </div>
+  );
+}
