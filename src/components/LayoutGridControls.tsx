@@ -59,11 +59,21 @@ export function LayoutGridControls({
     { id: 'full', label: '全格線' },
   ];
 
+  const isEmbedded = !onClose;
+
   return (
-    <div className="bg-[#141418]/95 backdrop-blur-xl border border-white/15 rounded-[12px] shadow-2xl p-4 space-y-4 text-xs text-zinc-200 w-full sm:w-[340px]">
+    <div
+      className={
+        isEmbedded
+          ? 'space-y-4 text-xs text-zinc-200 w-full'
+          : 'bg-[#141418]/95 backdrop-blur-xl border border-white/15 rounded-[12px] shadow-2xl p-4 space-y-4 text-xs text-zinc-200 w-full sm:w-[340px]'
+      }
+    >
       {/* Header */}
       <div className="flex items-center justify-between pb-2 border-b border-white/[0.08]">
-        <span className="font-semibold text-white">排版對齊與格線微調</span>
+        <span className="font-semibold text-white">
+          {isEmbedded ? '板塊與格線設定' : '排版對齊與格線微調'}
+        </span>
         <div className="flex items-center gap-2">
           <button
             type="button"

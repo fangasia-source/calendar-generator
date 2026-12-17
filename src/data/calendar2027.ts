@@ -692,39 +692,137 @@ export const ACCENT_PRESETS: readonly { name: string; hex: string }[] = [
   { name: '暖琥珀', hex: '#C9843B' },
 ];
 
-export const SAMPLE_SEASON_IMAGES = {
-  spring: '/src/assets/images/season_spring_blossom_1797000513754.jpg',
-  summer: '/src/assets/images/season_summer_coast_1797000514239.jpg',
-  autumn: '/src/assets/images/season_autumn_maple_1797000513108.jpg',
-  winter: '/src/assets/images/season_winter_mist_1797000515189.jpg',
-} as const;
+export interface SamplePhotoSpec {
+  url: string;
+  w: number;
+  h: number;
+  focusX: number;
+  focusY: number;
+  fileName: string;
+}
+
+export const DEFAULT_SAMPLE_PHOTOS: readonly SamplePhotoSpec[] = [
+  {
+    // 1月：木地板打哈欠萌照
+    url: '/assets/aistudio/20338E59-451E-490F-AFD6-950ED637C82B_ccd91270.jpg',
+    w: 1217,
+    h: 2153,
+    focusX: 50,
+    focusY: 40,
+    fileName: 'sample-01.jpg',
+  },
+  {
+    // 2月：喜氣紅背景側顏
+    url: '/assets/aistudio/77F85A0B-41D4-41A3-95F9-FAB16EF63008_129d6454.jpg',
+    w: 3024,
+    h: 4032,
+    focusX: 50,
+    focusY: 38,
+    fileName: 'sample-02.jpg',
+  },
+  {
+    // 3月：粉紅杜鵑花畔燦笑
+    url: '/assets/aistudio/F0219A05-AC18-4025-82B1-20EE6621440D_bd752ca7.jpg',
+    w: 3024,
+    h: 4032,
+    focusX: 50,
+    focusY: 28,
+    fileName: 'sample-03.jpg',
+  },
+  {
+    // 4月：綠草花叢愜意時光
+    url: '/assets/aistudio/3669F082-0C95-4DA8-8C13-317366A6FFC2_f8f13705.jpg',
+    w: 2744,
+    h: 3662,
+    focusX: 50,
+    focusY: 30,
+    fileName: 'sample-04.jpg',
+  },
+  {
+    // 5月：晴空步道吐舌探險
+    url: '/assets/aistudio/5E769D39-75F0-40BB-9341-884A9D506ADB_1b647b4c.jpg',
+    w: 2744,
+    h: 3662,
+    focusX: 50,
+    focusY: 26,
+    fileName: 'sample-05.jpg',
+  },
+  {
+    // 6月：竹棚光影燦笑
+    url: '/assets/aistudio/280BEBF4-DA58-4AE8-ABBA-C4B818DEE6A9_82fc0ef1.jpg',
+    w: 3024,
+    h: 4032,
+    focusX: 50,
+    focusY: 30,
+    fileName: 'sample-06.jpg',
+  },
+  {
+    // 7月：彩虹階梯晴朗散步
+    url: '/assets/aistudio/65670F98-B4F2-44A1-B2E9-BE8DC0859ACF_5e3ec551.jpg',
+    w: 2448,
+    h: 3264,
+    focusX: 50,
+    focusY: 25,
+    fileName: 'sample-07.jpg',
+  },
+  {
+    // 8月：粉紅愛心拱門甜蜜笑容
+    url: '/assets/aistudio/D52303FA-3F6B-4C11-83F2-9B1F080464B6_f9707ba1.jpg',
+    w: 2448,
+    h: 2448,
+    focusX: 50,
+    focusY: 70,
+    fileName: 'sample-08.jpg',
+  },
+  {
+    // 9月：木地板溫暖微笑肖像
+    url: '/assets/aistudio/F44D0A00-9FCF-4696-AA74-F194B7E0031B_e4605639.jpg',
+    w: 2767,
+    h: 3900,
+    focusX: 50,
+    focusY: 35,
+    fileName: 'sample-09.jpg',
+  },
+  {
+    // 10月：暖橘沙發秋日日常
+    url: '/assets/aistudio/2BF02503-0F96-4932-B32B-3C5F4A83435B_8b0d82c3.jpg',
+    w: 3264,
+    h: 2448,
+    focusX: 50,
+    focusY: 48,
+    fileName: 'sample-10.jpg',
+  },
+  {
+    // 11月：金黃萬壽菊花海微笑
+    url: '/assets/aistudio/439DDD07-F423-47C9-8705-BA799442C6E8_82183de9.jpg',
+    w: 2448,
+    h: 3264,
+    focusX: 50,
+    focusY: 38,
+    fileName: 'sample-11.jpg',
+  },
+  {
+    // 12月：紅沙發歲末歡笑
+    url: '/assets/aistudio/DBA91797-0EF7-4FF5-939C-3092DE6672B3_c1d66390.jpg',
+    w: 3264,
+    h: 2448,
+    focusX: 50,
+    focusY: 48,
+    fileName: 'sample-12.jpg',
+  },
+];
 
 export function createSamplePhotos(): PhotoSlot[] {
-  const seasonalOrder = [
-    SAMPLE_SEASON_IMAGES.winter, // Jan
-    SAMPLE_SEASON_IMAGES.winter, // Feb
-    SAMPLE_SEASON_IMAGES.spring, // Mar
-    SAMPLE_SEASON_IMAGES.spring, // Apr
-    SAMPLE_SEASON_IMAGES.spring, // May
-    SAMPLE_SEASON_IMAGES.summer, // Jun
-    SAMPLE_SEASON_IMAGES.summer, // Jul
-    SAMPLE_SEASON_IMAGES.summer, // Aug
-    SAMPLE_SEASON_IMAGES.autumn, // Sep
-    SAMPLE_SEASON_IMAGES.autumn, // Oct
-    SAMPLE_SEASON_IMAGES.autumn, // Nov
-    SAMPLE_SEASON_IMAGES.winter, // Dec
-  ];
-
-  return seasonalOrder.map((url, idx) => ({
-    url,
-    w: 1600,
-    h: 1200,
+  return DEFAULT_SAMPLE_PHOTOS.map((item) => ({
+    url: item.url,
+    w: item.w,
+    h: item.h,
     zoom: 1,
-    focusX: 50,
-    focusY: 50,
+    focusX: item.focusX,
+    focusY: item.focusY,
     rotation: 0,
     isSample: true,
-    fileName: `sample-${idx + 1}.jpg`,
+    fileName: item.fileName,
   }));
 }
 

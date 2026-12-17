@@ -9,6 +9,8 @@ import {
   Crop,
   Download,
   Eye,
+  FileText,
+  Grid2X2,
   Image as ImageIcon,
   Link2,
   Palette,
@@ -41,6 +43,8 @@ import type {
   StyleId,
   WizardStep,
 } from '../types/calendar';
+import { BottomSheet } from './BottomSheet';
+import { CapsulePageStrip } from './CapsulePageStrip';
 import { CroppedImage } from './CroppedImage';
 
 interface ControlSidebarProps {
@@ -128,9 +132,16 @@ export function ControlSidebar({
   onOpenDateEventModal,
   onDeleteCustomEvent,
 }: ControlSidebarProps) {
-  const [blessingsOpen, setBlessingsOpen] = useState(false);
-  const [aliasesOpen, setAliasesOpen] = useState(false);
+  const [step1AliasOpen, setStep1AliasOpen] = useState(false);
   const [advancedPaperOpen, setAdvancedPaperOpen] = useState(false);
+  const [photoPositionOpen, setPhotoPositionOpen] = useState(false);
+  const [allMonthsSheetOpen, setAllMonthsSheetOpen] = useState(false);
+  const [step3AliasSectionOpen, setStep3AliasSectionOpen] = useState(false);
+  const [aliasesOpen, setAliasesOpen] = useState(false);
+  const [blessingsOpen, setBlessingsOpen] = useState(false);
+  const [eventsOpen, setEventsOpen] = useState(false);
+  const [step4SpecsOpen, setStep4SpecsOpen] = useState(false);
+  const [step4CheckOpen, setStep4CheckOpen] = useState(false);
   const [composingIdx, setComposingIdx] = useState<number | null>(null);
   const scrollBodyRef = useRef<HTMLDivElement>(null);
 
@@ -375,80 +386,98 @@ export function ControlSidebar({
               </div>
             </section>
 
-            {/* 05. One-Tap Lunar Month Poetic Aliases */}
-            <section className="pt-4 border-t border-white/[0.08] space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-xs font-semibold text-zinc-200">05. 農曆月份雅稱</h2>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAliasesOpen(true);
-                    goToStep(3);
-                  }}
-                  className="text-[11px] text-zinc-400 hover:text-white underline underline-offset-4 cursor-pointer whitespace-nowrap"
-                >
-                  逐月自選
-                </button>
-              </div>
-
+            {/* 05. Collapsible Lunar Month Poetic Aliases */}
+            <section className="pt-4 border-t border-white/[0.08]">
               <button
                 type="button"
-                onClick={() =>
-                  onUpdateConfig({
-                    monthAliasPreset: 'floral',
-                    monthAliases: [...MONTH_ALIAS_PRESETS.floral.values],
-                  })
-                }
-                className={`w-full min-h-[40px] px-3 py-2 rounded-[10px] border text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                  config.monthAliasPreset === 'floral'
-                    ? 'bg-white text-zinc-950 border-white font-semibold'
-                    : 'bg-white/[0.06] hover:bg-white/[0.1] border-white/[0.12] text-white'
-                }`}
+                onClick={() => setStep1AliasOpen((prev) => !prev)}
+                className="w-full py-2 flex items-center justify-between gap-2 text-xs font-medium text-zinc-200 hover:text-white cursor-pointer"
               >
-                <span className="flex items-center gap-1.5 truncate">
-                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">
-                    {config.monthAliasPreset === 'floral'
-                      ? '已套用花月雅稱（端月、杏月、槐月…）'
-                      : '一鍵套用農曆雅稱（端月、杏月、槐月…）'}
+                <span>05. 農曆月份雅稱</span>
+                <span className="flex items-center gap-1.5 text-[11px] text-zinc-400">
+                  <span>
+                    {config.monthAliasPreset === 'custom'
+                      ? '自選搭配'
+                      : MONTH_ALIAS_PRESETS[config.monthAliasPreset].label}
                   </span>
+                  <ChevronDown
+                    className={`w-4 h-4 transition-transform ${
+                      step1AliasOpen ? 'rotate-180' : ''
+                    }`}
+                  />
                 </span>
-                {config.monthAliasPreset === 'floral' && <Check className="w-3.5 h-3.5 shrink-0" />}
               </button>
 
-              <div className="grid grid-cols-3 gap-1.5">
-                {(
-                  [
-                    { id: 'zhi', label: '十二地支' },
-                    { id: 'lulu', label: '十二律呂' },
-                    { id: 'season', label: '季節孟仲季' },
-                    { id: 'poetic', label: '節令雅韻' },
-                    { id: 'zhiShort', label: '地支單字' },
-                    { id: 'none', label: '不顯示' },
-                  ] as { id: Exclude<MonthAliasPresetId, 'custom'>; label: string }[]
-                ).map((item) => {
-                  const active = config.monthAliasPreset === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() =>
-                        onUpdateConfig({
-                          monthAliasPreset: item.id,
-                          monthAliases: [...MONTH_ALIAS_PRESETS[item.id].values],
-                        })
-                      }
-                      className={`min-h-[34px] px-2 py-1 rounded-lg border text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                        active
-                          ? 'bg-white text-zinc-950 border-white'
-                          : 'bg-white/[0.04] text-zinc-300 border-white/[0.08] hover:bg-white/[0.08]'
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  );
-                })}
-              </div>
+              {step1AliasOpen && (
+                <div className="pt-2 space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateConfig({
+                        monthAliasPreset: 'floral',
+                        monthAliases: [...MONTH_ALIAS_PRESETS.floral.values],
+                      })
+                    }
+                    className={`w-full min-h-[38px] px-3 py-1.5 rounded-[10px] border text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                      config.monthAliasPreset === 'floral'
+                        ? 'bg-white text-zinc-950 border-white font-semibold'
+                        : 'bg-white/[0.06] hover:bg-white/[0.1] border-white/[0.12] text-white'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5 truncate">
+                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">一鍵套用花月雅稱（端月、杏月…）</span>
+                    </span>
+                    {config.monthAliasPreset === 'floral' && <Check className="w-3.5 h-3.5 shrink-0" />}
+                  </button>
+
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: 'zhi', label: '十二地支' },
+                        { id: 'lulu', label: '十二律呂' },
+                        { id: 'season', label: '季節孟仲季' },
+                        { id: 'poetic', label: '節令雅韻' },
+                        { id: 'zhiShort', label: '地支單字' },
+                        { id: 'none', label: '不顯示' },
+                      ] as { id: Exclude<MonthAliasPresetId, 'custom'>; label: string }[]
+                    ).map((item) => {
+                      const active = config.monthAliasPreset === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateConfig({
+                              monthAliasPreset: item.id,
+                              monthAliases: [...MONTH_ALIAS_PRESETS[item.id].values],
+                            })
+                          }
+                          className={`min-h-[34px] px-2 py-1 rounded-lg border text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                            active
+                              ? 'bg-white text-zinc-950 border-white'
+                              : 'bg-white/[0.04] text-zinc-300 border-white/[0.08] hover:bg-white/[0.08]'
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStep3AliasSectionOpen(true);
+                      setAliasesOpen(true);
+                      goToStep(3);
+                    }}
+                    className="text-[11px] text-zinc-400 hover:text-white underline underline-offset-4 cursor-pointer"
+                  >
+                    前往逐月挑選個別雅稱
+                  </button>
+                </div>
+              )}
             </section>
 
             {/* Calendar Layout Options Accordion */}
@@ -552,13 +581,13 @@ export function ControlSidebar({
         {currentStep === 2 && (
           <>
             {/* Status Summary + Bulk Upload */}
-            <section className="space-y-3">
+            <section className="space-y-2.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="text-zinc-300 font-medium">
-                  已就緒 <span className="text-white tabular-nums">{uploadedCount} / 12</span> 張
+                  已就緒 <span className="text-white tabular-nums">{uploadedCount} / 12</span>
                 </span>
                 <span className="text-zinc-400">
-                  {customCount > 0 ? `含 ${customCount} 張自訂照片` : '目前使用四季示範照'}
+                  {customCount > 0 ? `含 ${customCount} 張自訂` : '使用預設照片'}
                 </span>
               </div>
 
@@ -566,201 +595,179 @@ export function ControlSidebar({
                 type="button"
                 disabled={processing}
                 onClick={onTriggerBulkUpload}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-[12px] bg-white text-zinc-950 hover:bg-zinc-200 font-semibold text-xs flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+                className="w-full min-h-[42px] px-4 py-2 rounded-[12px] bg-white text-zinc-950 hover:bg-zinc-200 font-semibold text-xs flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
               >
                 <Upload className="w-4 h-4" />
-                <span>一次選取 12 張照片（依檔名排序）</span>
+                <span>一次匯入 12 張照片</span>
               </button>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setAllMonthsSheetOpen(true)}
+                  className="min-h-[36px] px-2 py-1.5 rounded-[10px] bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.08] text-[11px] text-zinc-200 flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                >
+                  <Grid2X2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>12 月總覽</span>
+                </button>
                 <button
                   type="button"
                   disabled={processing}
                   onClick={onLoadSamplePhotos}
-                  className="min-h-[38px] px-3 py-1.5 rounded-[10px] bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.08] text-xs text-zinc-200 flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="min-h-[36px] px-2 py-1.5 rounded-[10px] bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.08] text-[11px] text-zinc-200 flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>套用示範照</span>
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span>回復預設</span>
                 </button>
                 <button
                   type="button"
                   disabled={processing}
                   onClick={onClearAllPhotos}
-                  className="min-h-[38px] px-3 py-1.5 rounded-[10px] bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.08] text-xs text-zinc-300 flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="min-h-[36px] px-2 py-1.5 rounded-[10px] bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.08] text-[11px] text-zinc-300 flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>清空全部</span>
+                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>清空</span>
                 </button>
               </div>
             </section>
 
-            {/* Quick Active Month Zoom & Crop Controls */}
+            {/* Fixed-Width Capsule Month Strip + Active Month Large Preview & Crop */}
             <section className="pt-4 border-t border-white/[0.08] space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xs font-semibold text-zinc-200">
-                  {activeMonth + 1} 月縮放與裁切
-                </h2>
+              <CapsulePageStrip
+                items={photos.map((p, idx) => ({
+                  id: idx,
+                  label: `${idx + 1} 月`,
+                  hasDot: !p.url || (!p.isSample && Math.min(p.w, p.h) < paper.minPx),
+                }))}
+                activeId={activeMonth}
+                onSelect={onSelectMonth}
+                ariaLabel="選擇編輯月份"
+              />
+
+              {/* Maximized Active Month Photo Preview */}
+              <div className="rounded-[12px] bg-[#0A0A0C] border border-white/[0.08] p-3 space-y-3">
+                <div className="relative w-full aspect-[4/3] rounded-[10px] overflow-hidden bg-zinc-900 flex items-center justify-center">
+                  {activePhoto.url ? (
+                    <CroppedImage
+                      photo={activePhoto}
+                      alt={`${activeMonth + 1} 月預覽`}
+                      fallbackWidthPx={320}
+                      fallbackHeightPx={240}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onTriggerSingleUpload(activeMonth)}
+                      className="text-xs text-zinc-400 hover:text-white flex flex-col items-center gap-1.5 cursor-pointer"
+                    >
+                      <Upload className="w-5 h-5" />
+                      <span>點擊上傳 {activeMonth + 1} 月照片</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={!activePhoto.url}
+                    onClick={() => onOpenCropModal(activeMonth)}
+                    className="min-h-[38px] px-3 py-1.5 rounded-[10px] bg-white text-zinc-950 hover:bg-zinc-200 disabled:opacity-40 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Crop className="w-3.5 h-3.5" />
+                    <span>裁切範圍</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={processing}
+                    onClick={() => onTriggerSingleUpload(activeMonth)}
+                    className="min-h-[38px] px-3 py-1.5 rounded-[10px] bg-white/[0.07] hover:bg-white/[0.12] border border-white/[0.1] text-xs text-zinc-100 font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>更換本月</span>
+                  </button>
+                </div>
+
+                {/* Zoom Slider */}
+                <div className="space-y-1.5 text-xs pt-1">
+                  <div className="flex items-center justify-between text-zinc-400">
+                    <span>縮放倍率</span>
+                    <span className="tabular-nums text-zinc-200">
+                      {Math.round(activePhoto.zoom * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={1}
+                    max={3}
+                    step={0.02}
+                    disabled={!activePhoto.url}
+                    value={activePhoto.zoom}
+                    onChange={(e) =>
+                      onUpdatePhoto(activeMonth, { zoom: Number(e.target.value) })
+                    }
+                    className="w-full accent-white cursor-pointer"
+                    aria-label="縮放倍率"
+                  />
+                </div>
+
+                {/* Collapsible X/Y Fine-Tune */}
                 <button
                   type="button"
-                  disabled={!activePhoto.url}
-                  onClick={() => onOpenCropModal(activeMonth)}
-                  className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-[11px] font-medium text-white flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                  onClick={() => setPhotoPositionOpen((prev) => !prev)}
+                  className="w-full pt-2 border-t border-white/[0.08] flex items-center justify-between text-[11px] text-zinc-400 hover:text-zinc-200 cursor-pointer"
                 >
-                  <Crop className="w-3 h-3" />
-                  <span>開啟裁切視窗</span>
-                </button>
-              </div>
-
-              <div className="space-y-2 text-xs">
-                <div className="flex items-center justify-between text-zinc-400">
-                  <span>放大縮小倍率</span>
-                  <span className="tabular-nums text-zinc-200">
-                    {Math.round(activePhoto.zoom * 100)}%
+                  <span>
+                    構圖位置微調（{Math.round(activePhoto.focusX)}% · {Math.round(activePhoto.focusY)}%）
                   </span>
-                </div>
-                <input
-                  type="range"
-                  min={1}
-                  max={3}
-                  step={0.02}
-                  disabled={!activePhoto.url}
-                  value={activePhoto.zoom}
-                  onChange={(e) =>
-                    onUpdatePhoto(activeMonth, { zoom: Number(e.target.value) })
-                  }
-                  className="w-full accent-white cursor-pointer"
-                  aria-label="縮放倍率"
-                />
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform ${
+                      photoPositionOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
 
-                <div className="grid grid-cols-2 gap-3 pt-1">
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-zinc-400 text-[11px]">
-                      <span>水平位置</span>
-                      <span className="tabular-nums">{Math.round(activePhoto.focusX)}%</span>
+                {photoPositionOpen && (
+                  <div className="grid grid-cols-2 gap-3 pt-1">
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-zinc-400 text-[11px]">
+                        <span>水平</span>
+                        <span className="tabular-nums">{Math.round(activePhoto.focusX)}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={0.5}
+                        disabled={!activePhoto.url}
+                        value={activePhoto.focusX}
+                        onChange={(e) =>
+                          onUpdatePhoto(activeMonth, { focusX: Number(e.target.value) })
+                        }
+                        className="w-full accent-white cursor-pointer"
+                        aria-label="水平對焦"
+                      />
                     </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      step={0.5}
-                      disabled={!activePhoto.url}
-                      value={activePhoto.focusX}
-                      onChange={(e) =>
-                        onUpdatePhoto(activeMonth, { focusX: Number(e.target.value) })
-                      }
-                      className="w-full accent-white cursor-pointer"
-                      aria-label="水平對焦"
-                    />
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-zinc-400 text-[11px]">
+                        <span>垂直</span>
+                        <span className="tabular-nums">{Math.round(activePhoto.focusY)}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={0.5}
+                        disabled={!activePhoto.url}
+                        value={activePhoto.focusY}
+                        onChange={(e) =>
+                          onUpdatePhoto(activeMonth, { focusY: Number(e.target.value) })
+                        }
+                        className="w-full accent-white cursor-pointer"
+                        aria-label="垂直對焦"
+                      />
+                    </div>
                   </div>
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-zinc-400 text-[11px]">
-                      <span>垂直位置</span>
-                      <span className="tabular-nums">{Math.round(activePhoto.focusY)}%</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      step={0.5}
-                      disabled={!activePhoto.url}
-                      value={activePhoto.focusY}
-                      onChange={(e) =>
-                        onUpdatePhoto(activeMonth, { focusY: Number(e.target.value) })
-                      }
-                      className="w-full accent-white cursor-pointer"
-                      aria-label="垂直對焦"
-                    />
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            {/* 12 Month Cards */}
-            <section className="pt-4 border-t border-white/[0.08] space-y-2.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-zinc-200">12 個月個別設定</span>
-                <span className="text-zinc-400">點選月份即可裁切或更換</span>
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {photos.map((p, idx) => {
-                  const selected = idx === activeMonth;
-                  const lowRes =
-                    Boolean(p.url) && !p.isSample && Math.min(p.w, p.h) < paper.minPx;
-
-                  return (
-                    <div
-                      key={idx}
-                      onClick={() => onSelectMonth(idx)}
-                      className={`rounded-[12px] p-2 border transition-colors cursor-pointer ${
-                        selected
-                          ? 'bg-white/[0.1] border-white/40'
-                          : 'bg-white/[0.03] border-white/[0.08] hover:bg-white/[0.06]'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-1.5">
-                        <span className="text-[11px] font-semibold text-zinc-200">
-                          {idx + 1} 月
-                        </span>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onTriggerSingleUpload(idx);
-                          }}
-                          className="text-[10px] text-zinc-400 hover:text-white cursor-pointer"
-                        >
-                          更換
-                        </button>
-                      </div>
-
-                      <div className="relative h-14 rounded-md overflow-hidden bg-zinc-900 flex items-center justify-center">
-                        {p.url ? (
-                          <CroppedImage
-                            photo={p}
-                            alt={`${idx + 1} 月縮圖`}
-                            fallbackWidthPx={96}
-                            fallbackHeightPx={56}
-                          />
-                        ) : (
-                          <span className="text-[10px] text-zinc-500">未上傳</span>
-                        )}
-                      </div>
-
-                      <div className="mt-1.5 flex items-center justify-between">
-                        {p.url ? (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onSelectMonth(idx);
-                              onOpenCropModal(idx);
-                            }}
-                            className="w-full py-1 rounded text-[10px] font-medium bg-white/[0.07] hover:bg-white/[0.14] text-zinc-200 flex items-center justify-center gap-1 cursor-pointer"
-                          >
-                            <Crop className="w-2.5 h-2.5" />
-                            <span>裁切</span>
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onTriggerSingleUpload(idx);
-                            }}
-                            className="w-full py-1 rounded text-[10px] font-medium bg-white/[0.07] hover:bg-white/[0.14] text-zinc-200 cursor-pointer"
-                          >
-                            上傳
-                          </button>
-                        )}
-                      </div>
-                      {lowRes && (
-                        <div className="mt-1 text-[10px] text-amber-400 text-center leading-tight">
-                          解析偏低
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                )}
               </div>
             </section>
           </>
@@ -824,180 +831,185 @@ export function ControlSidebar({
               </div>
             </section>
 
-            {/* Month Poetic Aliases Selector */}
+            {/* Month Poetic Aliases Accordion */}
             <section className="pt-4 border-t border-white/[0.08] space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xs font-semibold text-zinc-200">月份雅稱與別稱</h2>
-                <span className="text-[11px] text-zinc-400">
-                  {config.monthAliasPreset === 'custom'
-                    ? '自選搭配'
-                    : MONTH_ALIAS_PRESETS[config.monthAliasPreset].label}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-1.5">
-                {(
-                  [
-                    'floral',
-                    'zhi',
-                    'zhiShort',
-                    'lulu',
-                    'season',
-                    'poetic',
-                    'none',
-                  ] as Exclude<MonthAliasPresetId, 'custom'>[]
-                ).map((presetId) => {
-                  const preset = MONTH_ALIAS_PRESETS[presetId];
-                  const active = config.monthAliasPreset === presetId;
-                  return (
-                    <button
-                      key={presetId}
-                      type="button"
-                      onClick={() =>
-                        onUpdateConfig({
-                          monthAliasPreset: presetId,
-                          monthAliases: [...preset.values],
-                        })
-                      }
-                      className={`px-2.5 py-2 rounded-[10px] border text-left transition-colors cursor-pointer ${
-                        presetId === 'none' ? 'col-span-2' : ''
-                      } ${
-                        active
-                          ? 'bg-white text-zinc-950 border-white'
-                          : 'bg-white/[0.04] text-zinc-200 border-white/[0.08] hover:bg-white/[0.08]'
-                      }`}
-                    >
-                      <div className="text-[11px] font-semibold truncate">{preset.label}</div>
-                      <div
-                        className={`text-[10px] truncate ${
-                          active ? 'text-zinc-600' : 'text-zinc-400'
-                        }`}
-                      >
-                        {preset.sample}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-
               <button
                 type="button"
-                onClick={() => setAliasesOpen((prev) => !prev)}
-                className="w-full py-1.5 flex items-center justify-between text-xs font-medium text-zinc-300 hover:text-white cursor-pointer"
+                onClick={() => setStep3AliasSectionOpen((prev) => !prev)}
+                className="w-full py-1.5 flex items-center justify-between text-xs font-semibold text-zinc-200 cursor-pointer"
               >
-                <span>
-                  逐月挑選常見雅稱（{MONTH_ALIAS_OPTIONS[activeMonth].monthLabel}：
-                  {config.monthAliases[activeMonth] || '不顯示'}）
+                <span>月份雅稱與別稱</span>
+                <span className="flex items-center gap-1.5 text-[11px] font-normal text-zinc-400">
+                  <span>
+                    {config.monthAliasPreset === 'custom'
+                      ? '自選搭配'
+                      : MONTH_ALIAS_PRESETS[config.monthAliasPreset].label}
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 transition-transform ${
+                      step3AliasSectionOpen ? 'rotate-180' : ''
+                    }`}
+                  />
                 </span>
-                <ChevronDown
-                  className={`w-4 h-4 text-zinc-400 transition-transform shrink-0 ${
-                    aliasesOpen ? 'rotate-180' : ''
-                  }`}
-                />
               </button>
 
-              {aliasesOpen && (
-                <div className="p-3 rounded-[12px] bg-white/[0.03] border border-white/[0.08] space-y-3">
-                  {/* Month Quick Tabs */}
-                  <div className="grid grid-cols-6 gap-1">
-                    {Array.from({ length: 12 }, (_, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => onSelectMonth(idx)}
-                        className={`py-1 rounded-md text-[11px] font-medium cursor-pointer transition-colors ${
-                          activeMonth === idx
-                            ? 'bg-white text-zinc-950'
-                            : 'bg-white/[0.04] text-zinc-400 hover:text-zinc-200'
-                        }`}
-                      >
-                        {idx + 1}月
-                      </button>
-                    ))}
+              {step3AliasSectionOpen && (
+                <div className="space-y-2.5 pt-1">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        'floral',
+                        'zhi',
+                        'zhiShort',
+                        'lulu',
+                        'season',
+                        'poetic',
+                        'none',
+                      ] as Exclude<MonthAliasPresetId, 'custom'>[]
+                    ).map((presetId) => {
+                      const preset = MONTH_ALIAS_PRESETS[presetId];
+                      const active = config.monthAliasPreset === presetId;
+                      return (
+                        <button
+                          key={presetId}
+                          type="button"
+                          onClick={() =>
+                            onUpdateConfig({
+                              monthAliasPreset: presetId,
+                              monthAliases: [...preset.values],
+                            })
+                          }
+                          className={`px-2.5 py-2 rounded-[10px] border text-left transition-colors cursor-pointer ${
+                            presetId === 'none' ? 'col-span-2' : ''
+                          } ${
+                            active
+                              ? 'bg-white text-zinc-950 border-white'
+                              : 'bg-white/[0.04] text-zinc-200 border-white/[0.08] hover:bg-white/[0.08]'
+                          }`}
+                        >
+                          <div className="text-[11px] font-semibold truncate">{preset.label}</div>
+                          <div
+                            className={`text-[10px] truncate ${
+                              active ? 'text-zinc-600' : 'text-zinc-400'
+                            }`}
+                          >
+                            {preset.sample}
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
 
-                  {(() => {
-                    const currentOption = MONTH_ALIAS_OPTIONS[activeMonth];
-                    const currentVal = config.monthAliases[activeMonth] ?? '';
-                    const pickAlias = (val: string) => {
-                      const next = config.monthAliases.map((item, idx) =>
-                        idx === activeMonth ? val : item
-                      );
-                      onUpdateConfig({
-                        monthAliasPreset: 'custom',
-                        monthAliases: next,
-                      });
-                    };
+                  <button
+                    type="button"
+                    onClick={() => setAliasesOpen((prev) => !prev)}
+                    className="w-full py-1.5 flex items-center justify-between text-xs font-medium text-zinc-300 hover:text-white cursor-pointer"
+                  >
+                    <span>
+                      逐月挑選雅稱（{MONTH_ALIAS_OPTIONS[activeMonth].monthLabel}：
+                      {config.monthAliases[activeMonth] || '不顯示'}）
+                    </span>
+                    <ChevronDown
+                      className={`w-4 h-4 text-zinc-400 transition-transform shrink-0 ${
+                        aliasesOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
 
-                    const groups = [
-                      { title: '物候／節令雅稱', items: currentOption.floral },
-                      { title: '地支／十二律呂', items: currentOption.branchAndPitch },
-                      { title: '季節別稱（孟仲季）', items: currentOption.seasonal },
-                    ];
+                  {aliasesOpen && (
+                    <div className="p-3 rounded-[12px] bg-white/[0.03] border border-white/[0.08] space-y-3">
+                      <CapsulePageStrip
+                        items={Array.from({ length: 12 }, (_, idx) => ({
+                          id: idx,
+                          label: `${idx + 1} 月`,
+                        }))}
+                        activeId={activeMonth}
+                        onSelect={onSelectMonth}
+                        ariaLabel="切換雅稱編輯月份"
+                      />
 
-                    return (
-                      <div className="space-y-2.5 text-[11px]">
-                        {groups.map((grp) => (
-                          <div key={grp.title} className="space-y-1">
-                            <div className="text-zinc-400">{grp.title}</div>
-                            <div className="flex flex-wrap gap-1.5">
-                              {grp.items.map((alias) => {
-                                const selected = currentVal === alias;
-                                return (
-                                  <button
-                                    key={alias}
-                                    type="button"
-                                    onClick={() => pickAlias(alias)}
-                                    className={`px-2.5 py-1 rounded-md border transition-colors cursor-pointer ${
-                                      selected
-                                        ? 'bg-white text-zinc-950 border-white font-semibold'
-                                        : 'bg-white/[0.05] text-zinc-200 border-white/[0.08] hover:bg-white/[0.12]'
-                                    }`}
-                                  >
-                                    {alias}
-                                  </button>
-                                );
-                              })}
+                      {(() => {
+                        const currentOption = MONTH_ALIAS_OPTIONS[activeMonth];
+                        const currentVal = config.monthAliases[activeMonth] ?? '';
+                        const pickAlias = (val: string) => {
+                          const next = config.monthAliases.map((item, idx) =>
+                            idx === activeMonth ? val : item
+                          );
+                          onUpdateConfig({
+                            monthAliasPreset: 'custom',
+                            monthAliases: next,
+                          });
+                        };
+
+                        const groups = [
+                          { title: '物候／節令雅稱', items: currentOption.floral },
+                          { title: '地支／十二律呂', items: currentOption.branchAndPitch },
+                          { title: '季節別稱（孟仲季）', items: currentOption.seasonal },
+                        ];
+
+                        return (
+                          <div className="space-y-2.5 text-[11px]">
+                            {groups.map((grp) => (
+                              <div key={grp.title} className="space-y-1">
+                                <div className="text-zinc-400">{grp.title}</div>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {grp.items.map((alias) => {
+                                    const selected = currentVal === alias;
+                                    return (
+                                      <button
+                                        key={alias}
+                                        type="button"
+                                        onClick={() => pickAlias(alias)}
+                                        className={`px-2.5 py-1 rounded-md border transition-colors cursor-pointer ${
+                                          selected
+                                            ? 'bg-white text-zinc-950 border-white font-semibold'
+                                            : 'bg-white/[0.05] text-zinc-200 border-white/[0.08] hover:bg-white/[0.12]'
+                                        }`}
+                                      >
+                                        {alias}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            ))}
+                            <div className="pt-1 flex items-center justify-end">
+                              <button
+                                type="button"
+                                onClick={() => pickAlias('')}
+                                className="text-zinc-400 hover:text-white underline underline-offset-2 cursor-pointer"
+                              >
+                                本月不顯示
+                              </button>
                             </div>
                           </div>
-                        ))}
-                        <div className="pt-1 flex items-center justify-between gap-2">
-                          <span className="text-zinc-500">可為 {activeMonth + 1} 月單獨更換或隱藏</span>
-                          <button
-                            type="button"
-                            onClick={() => pickAlias('')}
-                            className="text-zinc-400 hover:text-white underline underline-offset-2 cursor-pointer"
-                          >
-                            本月不顯示
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })()}
+                        );
+                      })()}
+                    </div>
+                  )}
                 </div>
               )}
             </section>
 
-            {/* Monthly 4-character Blessings */}
+            {/* Monthly 4-character Blessings Accordion */}
             <section className="pt-4 border-t border-white/[0.08] space-y-2.5">
               <button
                 type="button"
                 onClick={() => setBlessingsOpen((prev) => !prev)}
                 className="w-full py-1.5 flex items-center justify-between text-xs font-semibold text-zinc-200 cursor-pointer"
               >
-                <span>每月四字吉祥語（12 個月）</span>
-                <ChevronDown
-                  className={`w-4 h-4 text-zinc-400 transition-transform ${
-                    blessingsOpen ? 'rotate-180' : ''
-                  }`}
-                />
+                <span>每月四字吉祥語</span>
+                <span className="flex items-center gap-1.5 text-[11px] font-normal text-zinc-400">
+                  <span>{config.blessings[0]}…</span>
+                  <ChevronDown
+                    className={`w-4 h-4 transition-transform ${
+                      blessingsOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </span>
               </button>
 
-              {!blessingsOpen ? (
-                <p className="text-xs text-zinc-400 leading-relaxed">
-                  目前使用「{config.blessings[0]} · {config.blessings[1]} · {config.blessings[2]}…」預設四字祝語，展開即可逐月修改或留白。
-                </p>
-              ) : (
+              {blessingsOpen && (
                 <div className="space-y-3 pt-1">
                   <div className="grid grid-cols-2 gap-2">
                     {config.blessings.map((val, idx) => (
@@ -1039,28 +1051,8 @@ export function ControlSidebar({
               )}
             </section>
 
-            {/* Custom Date Holidays, Anniversaries & Memos */}
-            <section className="pt-4 border-t border-white/[0.08] space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <h2 className="text-xs font-semibold text-zinc-200 truncate">
-                    自訂節日、紀念日與備忘
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onOpenDateEventModal(activeMonth + 1, 1)}
-                  className="px-2.5 py-1.5 rounded-lg bg-white text-zinc-950 hover:bg-zinc-200 text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap cursor-pointer shrink-0"
-                >
-                  <CalendarPlus className="w-3.5 h-3.5" />
-                  <span>新增標記</span>
-                </button>
-              </div>
-
-              <p className="text-[11px] text-zinc-400 leading-relaxed">
-                亦可直接點擊右側預覽畫面中的任意日期格，輸入文字並設定專屬標記色。
-              </p>
-
+            {/* Custom Date Holidays, Anniversaries & Memos Accordion */}
+            <section className="pt-4 border-t border-white/[0.08] space-y-2.5">
               {(() => {
                 const categoryLabel: Record<EventCategory, string> = {
                   holiday: '節日',
@@ -1071,60 +1063,89 @@ export function ControlSidebar({
                   (a, b) => a.month * 100 + a.day - (b.month * 100 + b.day)
                 );
 
-                if (sortedEvents.length === 0) {
-                  return (
-                    <div className="px-3 py-2.5 rounded-[10px] bg-white/[0.03] border border-white/[0.06] text-[11px] text-zinc-400">
-                      尚未新增自訂日期標記（已標記 0 筆）
-                    </div>
-                  );
-                }
-
                 return (
-                  <div className="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
-                    {sortedEvents.map((ev) => (
-                      <div
-                        key={`${ev.month}-${ev.day}`}
-                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-[10px] bg-white/[0.04] border border-white/[0.08] text-xs"
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEventsOpen((prev) => !prev)}
+                        className="flex-1 py-1.5 flex items-center justify-between text-xs font-semibold text-zinc-200 cursor-pointer min-w-0"
                       >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span
-                            className="w-2.5 h-2.5 rounded-full shrink-0"
-                            style={{ backgroundColor: ev.color }}
+                        <span className="truncate">自訂節日、紀念日與備忘</span>
+                        <span className="flex items-center gap-1.5 text-[11px] font-normal text-zinc-400 shrink-0 ml-2">
+                          <span>{sortedEvents.length} 筆</span>
+                          <ChevronDown
+                            className={`w-4 h-4 transition-transform ${
+                              eventsOpen ? 'rotate-180' : ''
+                            }`}
                           />
-                          <span className="text-zinc-400 tabular-nums shrink-0">
-                            {ev.month}/{ev.day}
-                          </span>
-                          <span className="text-[10px] text-zinc-400 shrink-0">
-                            {categoryLabel[ev.category]}
-                          </span>
-                          <span
-                            className="font-medium truncate"
-                            style={{ color: ev.color }}
-                          >
-                            {ev.title}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => onOpenDateEventModal(ev.month, ev.day)}
-                            className="p-1.5 rounded-md hover:bg-white/10 text-zinc-400 hover:text-white cursor-pointer"
-                            aria-label={`編輯 ${ev.month} 月 ${ev.day} 日標記`}
-                          >
-                            <Pencil className="w-3 h-3" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onDeleteCustomEvent(ev.month, ev.day)}
-                            className="p-1.5 rounded-md hover:bg-red-500/20 text-zinc-400 hover:text-red-300 cursor-pointer"
-                            aria-label={`刪除 ${ev.month} 月 ${ev.day} 日標記`}
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        </div>
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onOpenDateEventModal(activeMonth + 1, 1)}
+                        className="px-2.5 py-1.5 rounded-lg bg-white text-zinc-950 hover:bg-zinc-200 text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap cursor-pointer shrink-0"
+                      >
+                        <CalendarPlus className="w-3.5 h-3.5" />
+                        <span>新增</span>
+                      </button>
+                    </div>
+
+                    {eventsOpen && (
+                      <div className="space-y-1.5 max-h-56 overflow-y-auto pr-0.5 pt-1">
+                        {sortedEvents.length === 0 ? (
+                          <div className="px-3 py-2 rounded-[10px] bg-white/[0.03] border border-white/[0.06] text-[11px] text-zinc-400">
+                            尚未新增標記，可直接點擊日曆格子或點右上角「新增」。
+                          </div>
+                        ) : (
+                          sortedEvents.map((ev) => (
+                            <div
+                              key={`${ev.month}-${ev.day}`}
+                              className="flex items-center justify-between gap-2 px-3 py-2 rounded-[10px] bg-white/[0.04] border border-white/[0.08] text-xs"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                                  style={{ backgroundColor: ev.color }}
+                                />
+                                <span className="text-zinc-400 tabular-nums shrink-0">
+                                  {ev.month}/{ev.day}
+                                </span>
+                                <span className="text-[10px] text-zinc-400 shrink-0">
+                                  {categoryLabel[ev.category]}
+                                </span>
+                                <span
+                                  className="font-medium truncate"
+                                  style={{ color: ev.color }}
+                                >
+                                  {ev.title}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenDateEventModal(ev.month, ev.day)}
+                                  className="p-1.5 rounded-md hover:bg-white/10 text-zinc-400 hover:text-white cursor-pointer"
+                                  aria-label={`編輯 ${ev.month} 月 ${ev.day} 日標記`}
+                                >
+                                  <Pencil className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onDeleteCustomEvent(ev.month, ev.day)}
+                                  className="p-1.5 rounded-md hover:bg-red-500/20 text-zinc-400 hover:text-red-300 cursor-pointer"
+                                  aria-label={`刪除 ${ev.month} 月 ${ev.day} 日標記`}
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
+                            </div>
+                          ))
+                        )}
                       </div>
-                    ))}
-                  </div>
+                    )}
+                  </>
                 );
               })()}
             </section>
@@ -1133,67 +1154,126 @@ export function ControlSidebar({
 
         {currentStep === 4 && (
           <>
-            {/* Pre-flight Checklist */}
-            <section className="space-y-3">
-              <h2 className="text-xs font-semibold text-zinc-200">設定總覽與印前檢查</h2>
-              <div className="rounded-[12px] bg-white/[0.04] border border-white/[0.08] p-4 space-y-2.5 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-zinc-400">紙張與頁數</span>
-                  <span className="text-zinc-100 font-medium tabular-nums">
-                    {paper.label} · {pageCount} 頁
+            {/* Default-Collapsed Export Specs Summary & Pre-flight Check */}
+            <section className="space-y-2">
+              <div className="rounded-[12px] bg-white/[0.04] border border-white/[0.08] overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setStep4SpecsOpen((prev) => !prev)}
+                  className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-medium text-zinc-200 hover:bg-white/[0.04] cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <FileText className="w-3.5 h-3.5 text-zinc-400" />
+                    <span>輸出規格摘要</span>
                   </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-zinc-400">版型與字型</span>
-                  <span className="text-zinc-100 font-medium">
-                    {currentStyle.name} · {currentFont.name}
+                  <span className="flex items-center gap-1.5 text-[11px] text-zinc-400 tabular-nums">
+                    <span>
+                      {paper.label} · {pageCount}頁
+                    </span>
+                    <ChevronDown
+                      className={`w-4 h-4 transition-transform ${
+                        step4SpecsOpen ? 'rotate-180' : ''
+                      }`}
+                    />
                   </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-zinc-400">
-                    {config.size === 'MOBILE' ? '鎖定畫面時鐘區' : '裝訂預留邊'}
-                  </span>
-                  <span className="text-zinc-100">
-                    {config.includeBinding ? `頂端 ${paper.binding} mm` : '無預留'}
-                  </span>
-                </div>
-
-                <div className="pt-2 border-t border-white/[0.08] space-y-2">
-                  {missingMonths.length === 0 ? (
-                    <div className="flex items-center gap-2 text-emerald-400">
-                      <CheckCircle2 className="w-4 h-4 shrink-0" />
-                      <span>12 個月份圖片皆已備妥</span>
-                    </div>
-                  ) : (
-                    <div className="flex items-start gap-2 text-amber-400">
-                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                      <span>尚有 {missingMonths.join('、')} 月未上傳圖片</span>
-                    </div>
-                  )}
-
-                  {lowResMonths.length > 0 && (
-                    <div className="flex items-start gap-2 text-amber-400">
-                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                      <span>
-                        {lowResMonths.join('、')} 月解析度低於 {paper.minPx}px，建議確認實體輸出清晰度
+                </button>
+                {step4SpecsOpen && (
+                  <div className="px-3.5 pb-3 pt-1 border-t border-white/[0.06] space-y-2 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-zinc-400">紙張與頁數</span>
+                      <span className="text-zinc-100 font-medium tabular-nums">
+                        {paper.label} ({paper.dimensionsText}) · {pageCount} 頁
                       </span>
                     </div>
-                  )}
-                </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-zinc-400">版型與字型</span>
+                      <span className="text-zinc-100 font-medium">
+                        {currentStyle.name} · {currentFont.name}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-zinc-400">
+                        {config.size === 'MOBILE' ? '鎖定畫面時鐘區' : '裝訂預留邊'}
+                      </span>
+                      <span className="text-zinc-100">
+                        {config.includeBinding ? `頂端 ${paper.binding} mm` : '無預留'}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-[12px] bg-white/[0.04] border border-white/[0.08] overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setStep4CheckOpen((prev) => !prev)}
+                  className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-medium text-zinc-200 hover:bg-white/[0.04] cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    {missingMonths.length > 0 || lowResMonths.length > 0 ? (
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+                    ) : (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                    )}
+                    <span>輸出前檢查</span>
+                  </span>
+                  <span className="flex items-center gap-1.5 text-[11px]">
+                    <span
+                      className={
+                        missingMonths.length > 0 || lowResMonths.length > 0
+                          ? 'text-amber-400'
+                          : 'text-emerald-400'
+                      }
+                    >
+                      {missingMonths.length > 0 || lowResMonths.length > 0 ? '有提醒' : '全部就緒'}
+                    </span>
+                    <ChevronDown
+                      className={`w-4 h-4 text-zinc-400 transition-transform ${
+                        step4CheckOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </span>
+                </button>
+                {step4CheckOpen && (
+                  <div className="px-3.5 pb-3 pt-2 border-t border-white/[0.06] space-y-2 text-xs">
+                    {missingMonths.length === 0 ? (
+                      <div className="flex items-center gap-2 text-emerald-400">
+                        <CheckCircle2 className="w-4 h-4 shrink-0" />
+                        <span>12 個月份圖片皆已備妥</span>
+                      </div>
+                    ) : (
+                      <div className="flex items-start gap-2 text-amber-400">
+                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                        <span>尚有 {missingMonths.join('、')} 月未上傳圖片</span>
+                      </div>
+                    )}
+
+                    {lowResMonths.length > 0 && (
+                      <div className="flex items-start gap-2 text-amber-400">
+                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                        <span>
+                          {lowResMonths.join('、')} 月解析度低於 {paper.minPx}px，建議確認輸出清晰度
+                        </span>
+                      </div>
+                    )}
+
+                    <p className="text-[11px] text-zinc-400 leading-relaxed pt-1 border-t border-white/[0.06]">
+                      列印建議：邊界「無」、勾選「背景圖形」、縮放 100%，並關閉頁首及頁尾。
+                    </p>
+                  </div>
+                )}
               </div>
             </section>
 
             {/* Quick Export & Share Actions */}
             <section className="pt-4 border-t border-white/[0.08] space-y-2.5">
-              <h2 className="text-xs font-semibold text-zinc-200">選擇輸出或分享方式</h2>
-
               <button
                 type="button"
                 onClick={onOpenExportPreview}
                 className="w-full min-h-[44px] px-4 py-2.5 rounded-[12px] bg-white text-zinc-950 hover:bg-zinc-200 font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <Eye className="w-4 h-4" />
-                <span>開啟全頁翻閱預覽與分享視窗</span>
+                <span>開啟預覽與輸出（一鍵全部 / 自選）</span>
               </button>
 
               {config.size === 'MOBILE' ? (
@@ -1203,7 +1283,7 @@ export function ControlSidebar({
                   className="w-full min-h-[42px] px-4 py-2 rounded-[12px] bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-white font-medium text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <Download className="w-4 h-4" />
-                  <span>下載 {activeMonth + 1} 月手機桌布 (1296×2808)</span>
+                  <span>下載 {activeMonth + 1} 月手機桌布</span>
                 </button>
               ) : (
                 <button
@@ -1212,7 +1292,7 @@ export function ControlSidebar({
                   className="w-full min-h-[42px] px-4 py-2 rounded-[12px] bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-white font-medium text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <Printer className="w-4 h-4" />
-                  <span>直接列印 / 存成 PDF</span>
+                  <span>一鍵列印 / 存成 PDF</span>
                 </button>
               )}
 
@@ -1245,14 +1325,104 @@ export function ControlSidebar({
                   <span>複製設定連結</span>
                 </button>
               </div>
-
-              <p className="text-[11px] text-zinc-500 leading-relaxed pt-1">
-                列印建議：邊界「無」、勾選「背景圖形」、縮放 100%，並關閉頁首及頁尾。
-              </p>
             </section>
           </>
         )}
       </div>
+
+      {/* Bottom Sheet: All 12 Months Photo Overview */}
+      <BottomSheet
+        isOpen={allMonthsSheetOpen}
+        title="12 個月份照片總覽"
+        subtitle="點選任一月份即可更換或開啟裁切"
+        onClose={() => setAllMonthsSheetOpen(false)}
+      >
+        <div className="grid grid-cols-3 gap-2">
+          {photos.map((p, idx) => {
+            const selected = idx === activeMonth;
+            const lowRes =
+              Boolean(p.url) && !p.isSample && Math.min(p.w, p.h) < paper.minPx;
+
+            return (
+              <div
+                key={idx}
+                onClick={() => {
+                  onSelectMonth(idx);
+                  setAllMonthsSheetOpen(false);
+                }}
+                className={`rounded-[12px] p-2 border transition-colors cursor-pointer ${
+                  selected
+                    ? 'bg-white/[0.1] border-white/40'
+                    : 'bg-white/[0.03] border-white/[0.08] hover:bg-white/[0.06]'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-[11px] font-semibold text-zinc-200">
+                    {idx + 1} 月
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onTriggerSingleUpload(idx);
+                    }}
+                    className="text-[10px] text-zinc-400 hover:text-white cursor-pointer"
+                  >
+                    更換
+                  </button>
+                </div>
+
+                <div className="relative h-14 rounded-md overflow-hidden bg-zinc-900 flex items-center justify-center">
+                  {p.url ? (
+                    <CroppedImage
+                      photo={p}
+                      alt={`${idx + 1} 月縮圖`}
+                      fallbackWidthPx={96}
+                      fallbackHeightPx={56}
+                    />
+                  ) : (
+                    <span className="text-[10px] text-zinc-500">未上傳</span>
+                  )}
+                </div>
+
+                <div className="mt-1.5 flex items-center justify-between">
+                  {p.url ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelectMonth(idx);
+                        setAllMonthsSheetOpen(false);
+                        onOpenCropModal(idx);
+                      }}
+                      className="w-full py-1 rounded text-[10px] font-medium bg-white/[0.07] hover:bg-white/[0.14] text-zinc-200 flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <Crop className="w-2.5 h-2.5" />
+                      <span>裁切</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onTriggerSingleUpload(idx);
+                      }}
+                      className="w-full py-1 rounded text-[10px] font-medium bg-white/[0.07] hover:bg-white/[0.14] text-zinc-200 cursor-pointer"
+                    >
+                      上傳
+                    </button>
+                  )}
+                </div>
+                {lowRes && (
+                  <div className="mt-1 text-[10px] text-amber-400 text-center leading-tight">
+                    解析偏低
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </BottomSheet>
 
       {/* Desktop Sticky Wizard Stepper Footer */}
       <div className="hidden lg:flex items-center gap-2 p-4 border-t border-white/[0.08] bg-[#121216]/95">

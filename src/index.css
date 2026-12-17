@@ -39,6 +39,25 @@
   background: rgba(255, 255, 255, 0.25);
 }
 
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 /* Calendar Sheet Millimeter Engine */
 .calendar-sheet-wrap {
   width: calc(var(--cal-w) * var(--cal-zoom));

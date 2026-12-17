@@ -1,6 +1,5 @@
 import {
-  ChevronLeft,
-  ChevronRight,
+  ChevronDown,
   Grid3X3,
   RotateCw,
   RotateCcw,
@@ -13,6 +12,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CALENDAR_STYLES, PAPER_SIZES } from '../data/calendar2027';
 import type { PaperSizeId, PhotoSlot, StyleId } from '../types/calendar';
 import { computeCropLayout, getNextRotation } from '../utils/cropMath';
+import { CapsulePageStrip } from './CapsulePageStrip';
 import { CroppedImage } from './CroppedImage';
 
 interface PhotoCropModalProps {
@@ -40,6 +40,7 @@ export function PhotoCropModal({
 }: PhotoCropModalProps) {
   const frameRef = useRef<HTMLDivElement>(null);
   const [showGrid, setShowGrid] = useState(true);
+  const [fineTuneOpen, setFineTuneOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
 
   const dragRef = useRef<{
@@ -146,45 +147,41 @@ export function PhotoCropModal({
 
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
-          <div className="flex items-center gap-2 min-w-0">
-            <button
-              type="button"
-              onClick={() => onChangeMonth((monthIndex + 11) % 12)}
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg bg-white/5 hover:bg-white/10 text-zinc-200 transition-colors cursor-pointer"
-              aria-label="上一個月"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <div className="px-1 whitespace-nowrap">
-              <span className="text-sm font-semibold text-white">{monthIndex + 1} 月照片裁切</span>
-              <span className="text-xs text-zinc-400 ml-2">
-                {paper.id} · {photo.zoom.toFixed(2)}×
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => onChangeMonth((monthIndex + 1) % 12)}
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg bg-white/5 hover:bg-white/10 text-zinc-200 transition-colors cursor-pointer"
-              aria-label="下一個月"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
+          <div className="whitespace-nowrap">
+            <span className="text-sm font-semibold text-white">{monthIndex + 1} 月照片裁切</span>
+            <span className="text-xs text-zinc-400 ml-2">
+              {paper.id} · {photo.zoom.toFixed(2)}×
+            </span>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg bg-white/5 hover:bg-white/10 text-zinc-300 transition-colors cursor-pointer"
+            className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-zinc-300 transition-colors cursor-pointer"
             aria-label="關閉裁切視窗"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
+        {/* Unified Single-Row Prev/Next + Fixed-Width Capsule Month Selector */}
+        <div className="px-3 py-2 border-b border-white/[0.06] bg-[#0E0E12]">
+          <CapsulePageStrip
+            items={Array.from({ length: 12 }, (_, idx) => ({
+              id: idx,
+              label: `${idx + 1} 月`,
+            }))}
+            activeId={monthIndex}
+            onSelect={onChangeMonth}
+            showArrows
+            ariaLabel="裁切月份快速切換"
+          />
+        </div>
+
         {/* Body */}
-        <div className="p-4 overflow-y-auto space-y-4">
-          {/* Interactive Crop Frame */}
-          <div className="bg-[#0A0A0C] rounded-[12px] p-4 border border-white/10 flex flex-col items-center">
+        <div className="p-4 overflow-y-auto space-y-3">
+          {/* Interactive Crop Frame (Maximized) */}
+          <div className="bg-[#0A0A0C] rounded-[12px] p-3 sm:p-4 border border-white/10 flex flex-col items-center">
             <div
               ref={frameRef}
               onPointerDown={handlePointerDown}
@@ -196,7 +193,7 @@ export function PhotoCropModal({
                 aspectRatio: `${frameAspect}`,
                 borderRadius: `${styleSpec.photoRadiusMm * 3}px`,
               }}
-              className={`relative w-full max-w-[460px] overflow-hidden border border-white/25 select-none touch-none ${
+              className={`relative w-full max-w-[480px] overflow-hidden border border-white/25 select-none touch-none ${
                 photo.url ? (dragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-pointer'
               }`}
               onClick={() => {
@@ -206,8 +203,8 @@ export function PhotoCropModal({
               <CroppedImage
                 photo={photo}
                 alt={`點擊上傳 ${monthIndex + 1} 月照片`}
-                fallbackWidthPx={460}
-                fallbackHeightPx={Math.round(460 / frameAspect)}
+                fallbackWidthPx={480}
+                fallbackHeightPx={Math.round(480 / frameAspect)}
               />
 
               {/* Rule of Thirds Grid Overlay */}
@@ -221,10 +218,10 @@ export function PhotoCropModal({
               )}
             </div>
 
-            <div className="mt-2.5 flex items-center justify-between w-full max-w-[460px] text-xs text-zinc-400">
-              <span>拖曳畫面調整構圖 · 滾輪可縮放</span>
+            <div className="mt-2 flex items-center justify-between w-full max-w-[480px] text-[11px] text-zinc-400">
+              <span>拖曳或滾輪調整構圖</span>
               {isLowRes ? (
-                <span className="text-amber-400">解析度偏低（建議 ≥ {paper.minPx}px）</span>
+                <span className="text-amber-400">解析偏低（建議 ≥ {paper.minPx}px）</span>
               ) : (
                 <span className="tabular-nums">
                   {photo.w > 0 ? `${photo.w} × ${photo.h} px` : '尚未上傳'}
@@ -233,10 +230,9 @@ export function PhotoCropModal({
             </div>
           </div>
 
-          {/* Zoom & Position Sliders */}
-          <div className="bg-white/[0.04] border border-white/[0.08] rounded-[12px] p-4 space-y-3.5">
-            {/* Zoom Row */}
-            <div className="space-y-1.5">
+          {/* Zoom Slider + Collapsible Fine-Tune X/Y */}
+          <div className="bg-white/[0.04] border border-white/[0.08] rounded-[12px] p-3.5 space-y-2.5">
+            <div className="space-y-1">
               <div className="flex items-center justify-between text-xs">
                 <span className="text-zinc-300 font-medium">縮放範圍</span>
                 <span className="text-zinc-400 tabular-nums">{Math.round(photo.zoom * 100)}%</span>
@@ -250,7 +246,7 @@ export function PhotoCropModal({
                       zoom: Math.max(1, Number((photo.zoom - 0.15).toFixed(2))),
                     })
                   }
-                  className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg bg-white/5 hover:bg-white/10 disabled:opacity-40 text-zinc-200 cursor-pointer"
+                  className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg bg-white/5 hover:bg-white/10 disabled:opacity-40 text-zinc-200 cursor-pointer"
                   aria-label="縮小"
                 >
                   <ZoomOut className="w-4 h-4" />
@@ -276,7 +272,7 @@ export function PhotoCropModal({
                       zoom: Math.min(3, Number((photo.zoom + 0.15).toFixed(2))),
                     })
                   }
-                  className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg bg-white/5 hover:bg-white/10 disabled:opacity-40 text-zinc-200 cursor-pointer"
+                  className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg bg-white/5 hover:bg-white/10 disabled:opacity-40 text-zinc-200 cursor-pointer"
                   aria-label="放大"
                 >
                   <ZoomIn className="w-4 h-4" />
@@ -284,47 +280,63 @@ export function PhotoCropModal({
               </div>
             </div>
 
-            {/* X / Y Fine Tune */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-zinc-400">水平裁切位置</span>
-                  <span className="text-zinc-400 tabular-nums">{Math.round(photo.focusX)}%</span>
+            <button
+              type="button"
+              onClick={() => setFineTuneOpen((prev) => !prev)}
+              className="w-full pt-2 border-t border-white/[0.08] flex items-center justify-between text-[11px] text-zinc-400 hover:text-zinc-200 cursor-pointer"
+            >
+              <span>
+                座標微調（水平 {Math.round(photo.focusX)}% · 垂直 {Math.round(photo.focusY)}%）
+              </span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform ${
+                  fineTuneOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {fineTuneOpen && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-zinc-400">水平裁切位置</span>
+                    <span className="text-zinc-400 tabular-nums">{Math.round(photo.focusX)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={0.5}
+                    disabled={!photo.url}
+                    value={photo.focusX}
+                    onChange={(e) =>
+                      onUpdatePhoto(monthIndex, { focusX: Number(e.target.value) })
+                    }
+                    className="w-full accent-white cursor-pointer"
+                    aria-label="水平裁切位置"
+                  />
                 </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={0.5}
-                  disabled={!photo.url}
-                  value={photo.focusX}
-                  onChange={(e) =>
-                    onUpdatePhoto(monthIndex, { focusX: Number(e.target.value) })
-                  }
-                  className="w-full accent-white cursor-pointer"
-                  aria-label="水平裁切位置"
-                />
-              </div>
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-zinc-400">垂直裁切位置</span>
-                  <span className="text-zinc-400 tabular-nums">{Math.round(photo.focusY)}%</span>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-zinc-400">垂直裁切位置</span>
+                    <span className="text-zinc-400 tabular-nums">{Math.round(photo.focusY)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={0.5}
+                    disabled={!photo.url}
+                    value={photo.focusY}
+                    onChange={(e) =>
+                      onUpdatePhoto(monthIndex, { focusY: Number(e.target.value) })
+                    }
+                    className="w-full accent-white cursor-pointer"
+                    aria-label="垂直裁切位置"
+                  />
                 </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={0.5}
-                  disabled={!photo.url}
-                  value={photo.focusY}
-                  onChange={(e) =>
-                    onUpdatePhoto(monthIndex, { focusY: Number(e.target.value) })
-                  }
-                  className="w-full accent-white cursor-pointer"
-                  aria-label="垂直裁切位置"
-                />
               </div>
-            </div>
+            )}
           </div>
 
           {/* Secondary Actions */}

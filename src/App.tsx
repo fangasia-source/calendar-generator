@@ -1,6 +1,8 @@
 import { ArrowLeft, ArrowRight, Crop, Eye, SlidersHorizontal, ZoomIn, ZoomOut } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { BottomSheet } from './components/BottomSheet';
 import { CalendarSheet } from './components/CalendarSheet';
+import { CapsulePageStrip } from './components/CapsulePageStrip';
 import { ControlSidebar } from './components/ControlSidebar';
 import { DateEventModal } from './components/DateEventModal';
 import { ExportPreviewModal } from './components/ExportPreviewModal';
@@ -64,6 +66,7 @@ export default function App() {
   const [exportModalOpen, setExportModalOpen] = useState<boolean>(false);
   const [layoutPanelOpen, setLayoutPanelOpen] = useState<boolean>(false);
   const [showGuides, setShowGuides] = useState<boolean>(false);
+  const [printPageFilter, setPrintPageFilter] = useState<number[] | null>(null);
   const [dateModalOpen, setDateModalOpen] = useState<boolean>(false);
   const [editingDate, setEditingDate] = useState<{ month: number; day: number }>({
     month: 1,
@@ -238,7 +241,7 @@ export default function App() {
       if (p.url && p.url.startsWith('blob:')) URL.revokeObjectURL(p.url);
     });
     setPhotos(createSamplePhotos());
-    showToast('已載入四季示範攝影作品');
+    showToast('已載入 12 個月份預設照片');
   };
 
   const handleClearAllPhotos = () => {
@@ -311,16 +314,24 @@ export default function App() {
     }
   };
 
-  const handlePrint = async () => {
+  const handlePrint = async (selectedPages?: number[]) => {
+    setPrintPageFilter(selectedPages && selectedPages.length > 0 ? selectedPages : null);
+    const cleanup = () => {
+      setPrintPageFilter(null);
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
     try {
       await document.fonts.ready;
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           window.print();
+          setTimeout(cleanup, 1500);
         });
       });
     } catch {
       window.print();
+      setTimeout(cleanup, 1500);
     }
   };
 
@@ -523,41 +534,54 @@ export default function App() {
               </div>
 
               {layoutPanelOpen && (
-                <div className="fixed sm:absolute left-4 right-4 sm:left-auto sm:right-0 top-28 sm:top-11 z-40">
-                  <LayoutGridControls
-                    config={config}
-                    showGuides={showGuides}
-                    onToggleGuides={() => setShowGuides((prev) => !prev)}
-                    onUpdateConfig={handleUpdateConfig}
-                    onClose={() => setLayoutPanelOpen(false)}
-                  />
-                </div>
+                <>
+                  {/* Desktop Popover */}
+                  <div className="hidden sm:block sm:absolute sm:right-0 sm:top-11 z-40">
+                    <LayoutGridControls
+                      config={config}
+                      showGuides={showGuides}
+                      onToggleGuides={() => setShowGuides((prev) => !prev)}
+                      onUpdateConfig={handleUpdateConfig}
+                      onClose={() => setLayoutPanelOpen(false)}
+                    />
+                  </div>
+
+                  {/* Mobile Bottom-Up Sheet */}
+                  <div className="sm:hidden">
+                    <BottomSheet
+                      isOpen={layoutPanelOpen}
+                      title="排版對齊與格線微調"
+                      onClose={() => setLayoutPanelOpen(false)}
+                    >
+                      <LayoutGridControls
+                        config={config}
+                        showGuides={showGuides}
+                        onToggleGuides={() => setShowGuides((prev) => !prev)}
+                        onUpdateConfig={handleUpdateConfig}
+                      />
+                    </BottomSheet>
+                  </div>
+                </>
               )}
             </div>
           </div>
 
-          {/* Wrapped Month Strip in Single Page Mode (No Horizontal Scroll) */}
+          {/* Fixed-Width Horizontal Swipeable Capsule Bar in Single Page Mode */}
           {viewMode === 'single' && (
-            <div className="no-print px-4 py-2.5 border-b border-white/[0.06] bg-[#0E0E12]">
-              <div className="flex flex-wrap items-center justify-center gap-1.5 mx-auto">
-                {pageIndices.map((idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => {
-                      setSinglePageIndex(idx);
-                      if (idx > 0) setActiveMonth(idx - 1);
-                    }}
-                    className={`min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                      effectiveSinglePage === idx
-                        ? 'bg-white text-zinc-950'
-                        : 'bg-white/[0.04] text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.08]'
-                    }`}
-                  >
-                    {idx === 0 ? '封面' : `${idx} 月`}
-                  </button>
-                ))}
-              </div>
+            <div className="no-print px-3 sm:px-4 py-2 border-b border-white/[0.06] bg-[#0E0E12]">
+              <CapsulePageStrip
+                items={pageIndices.map((idx) => ({
+                  id: idx,
+                  label: idx === 0 ? '封面' : `${idx} 月`,
+                }))}
+                activeId={effectiveSinglePage}
+                onSelect={(idx) => {
+                  setSinglePageIndex(idx);
+                  if (idx > 0) setActiveMonth(idx - 1);
+                }}
+                showArrows
+                ariaLabel="預覽月份膠囊選單"
+              />
             </div>
           )}
 
@@ -566,12 +590,19 @@ export default function App() {
             {pageIndices.map((pageIdx) => {
               const hiddenInSingleMode =
                 viewMode === 'single' && effectiveSinglePage !== pageIdx;
+              const excludedFromPrint =
+                printPageFilter !== null && !printPageFilter.includes(pageIdx);
+
+              const visibilityClass = excludedFromPrint
+                ? hiddenInSingleMode
+                  ? 'hidden'
+                  : 'block print:hidden'
+                : hiddenInSingleMode
+                  ? 'hidden print:block'
+                  : 'block';
 
               return (
-                <div
-                  key={pageIdx}
-                  className={hiddenInSingleMode ? 'hidden print:block' : 'block'}
-                >
+                <div key={pageIdx} className={visibilityClass}>
                   <CalendarSheet
                     pageIndex={pageIdx}
                     config={config}
@@ -662,7 +693,7 @@ export default function App() {
         config={config}
         photos={photos}
         onClose={() => setExportModalOpen(false)}
-        onPrint={() => void handlePrint()}
+        onPrint={(pages) => void handlePrint(pages)}
         onSelectMonth={(idx) => {
           setActiveMonth(idx);
           setSinglePageIndex(idx + 1);
