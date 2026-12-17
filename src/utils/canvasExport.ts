@@ -8,6 +8,7 @@ import {
   makeMonthSlots,
 } from '../data/calendar2027';
 import type { CalendarConfig, MoonPhaseKind, PhotoSlot } from '../types/calendar';
+import { getWeekHeaders, resolveBuiltInDayLabel } from './calendarDate';
 import { computeCropLayout } from './cropMath';
 import { computeSheetMetrics } from './sheetLayout';
 
@@ -344,26 +345,7 @@ export async function renderCalendarPageToPngBlob(
     cursorY += mm(metrics.headingHeightMm / 2 + metrics.weekdaysMarginTopMm + 2.6 * paper.ratio);
     const isCellLeft = config.cellAlign === 'left';
     ctx.textAlign = isCellLeft ? 'left' : 'center';
-    const weekHeaders =
-      config.weekStart === 'sunday'
-        ? [
-            { en: styleSpec.uppercaseWeeks ? 'SUN' : 'Sun.', zh: '日', weekend: true },
-            { en: styleSpec.uppercaseWeeks ? 'MON' : 'Mon.', zh: '一', weekend: false },
-            { en: styleSpec.uppercaseWeeks ? 'TUE' : 'Tues.', zh: '二', weekend: false },
-            { en: styleSpec.uppercaseWeeks ? 'WED' : 'Wed.', zh: '三', weekend: false },
-            { en: styleSpec.uppercaseWeeks ? 'THU' : 'Thur.', zh: '四', weekend: false },
-            { en: styleSpec.uppercaseWeeks ? 'FRI' : 'Fri.', zh: '五', weekend: false },
-            { en: styleSpec.uppercaseWeeks ? 'SAT' : 'Sat.', zh: '六', weekend: true },
-          ]
-        : [
-            { en: styleSpec.uppercaseWeeks ? 'MON' : 'Mon.', zh: '一', weekend: false },
-            { en: styleSpec.uppercaseWeeks ? 'TUE' : 'Tues.', zh: '二', weekend: false },
-            { en: styleSpec.uppercaseWeeks ? 'WED' : 'Wed.', zh: '三', weekend: false },
-            { en: styleSpec.uppercaseWeeks ? 'THU' : 'Thur.', zh: '四', weekend: false },
-            { en: styleSpec.uppercaseWeeks ? 'FRI' : 'Fri.', zh: '五', weekend: false },
-            { en: styleSpec.uppercaseWeeks ? 'SAT' : 'Sat.', zh: '六', weekend: true },
-            { en: styleSpec.uppercaseWeeks ? 'SUN' : 'Sun.', zh: '日', weekend: true },
-          ];
+    const weekHeaders = getWeekHeaders(config.weekStart, styleSpec.uppercaseWeeks);
 
     const gapPx = mm(metrics.gridGapMm);
     const cellW = (contentW - gapPx * 6) / 7;
@@ -515,11 +497,12 @@ export async function renderCalendarPageToPngBlob(
         }
       }
 
-      let builtInLabel = compactLabel ? entry.holidayShort : entry.holidayFull;
-      if (entry.isSolarTerm && !config.showSolarTerms) {
-        if (!entry.isHolidayOfficial) builtInLabel = '';
-        else if (month === 2 && entry.day === 4) builtInLabel = '小年夜';
-      }
+      const builtInLabel = resolveBuiltInDayLabel(
+        month,
+        entry,
+        compactLabel,
+        config.showSolarTerms
+      );
 
       const bottomLabelText = customEvent ? customEvent.title : builtInLabel;
       const bottomLabelColor = customEvent ? customEvent.color : config.accentColor;
@@ -565,8 +548,8 @@ export async function renderCalendarPageToPngBlob(
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
       (blob) => {
-        if (blob) resolve(blob);
-        else reject(new Error('PNG 匯出失敗'));
+        if (blob && blob.size > 0) resolve(blob);
+        else reject(new Error('PNG 匯出失敗（檔案為空）'));
       },
       'image/png',
       1.0

@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, Crop, Eye, SlidersHorizontal, ZoomIn, ZoomOut } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BottomSheet } from './components/BottomSheet';
 import { CalendarSheet } from './components/CalendarSheet';
 import { CapsulePageStrip } from './components/CapsulePageStrip';
@@ -28,10 +28,13 @@ import type {
 } from './types/calendar';
 import { renderCalendarPageToPngBlob } from './utils/canvasExport';
 import {
+  clearStoredAppState,
   decodeConfigFromUrl,
   encodeConfigToShareUrl,
+  loadStoredConfig,
   loadStoredCustomEvents,
   processImageFile,
+  saveStoredConfig,
   saveStoredCustomEvents,
 } from './utils/shareState';
 
@@ -46,6 +49,8 @@ export default function App() {
   const [config, setConfig] = useState<CalendarConfig>(() => {
     const fromUrl = decodeConfigFromUrl();
     if (fromUrl) return fromUrl;
+    const fromStorage = loadStoredConfig();
+    if (fromStorage) return fromStorage;
     return {
       ...DEFAULT_CONFIG,
       customEvents: loadStoredCustomEvents(),
@@ -59,6 +64,7 @@ export default function App() {
   const [zoomPercent, setZoomPercent] = useState<number>(75);
   const [userZoomed, setUserZoomed] = useState<boolean>(false);
   const [processing, setProcessing] = useState<boolean>(false);
+  const [exportingPng, setExportingPng] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string>('');
 
   const [cropModalOpen, setCropModalOpen] = useState<boolean>(false);
@@ -77,10 +83,11 @@ export default function App() {
   const singleInputRef = useRef<HTMLInputElement>(null);
   const pendingMonthRef = useRef<number>(0);
   const stageRef = useRef<HTMLDivElement>(null);
+  const printingRef = useRef<boolean>(false);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
-  };
+  }, []);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -91,6 +98,10 @@ export default function App() {
   useEffect(() => {
     saveStoredCustomEvents(config.customEvents);
   }, [config.customEvents]);
+
+  useEffect(() => {
+    saveStoredConfig(config);
+  }, [config]);
 
   useEffect(() => {
     const styleEl = document.getElementById('print-page-style');
@@ -173,19 +184,30 @@ export default function App() {
     );
   };
 
-  const handleUpdatePhotoFocus = (monthIndex: number, focusX: number, focusY: number) => {
-    setPhotos((prev) =>
-      prev.map((item, idx) =>
-        idx === monthIndex ? { ...item, focusX, focusY } : item
-      )
-    );
-  };
+  const handleSelectSheetMonth = useCallback((m: number) => {
+    setActiveMonth(m);
+    setSinglePageIndex(m + 1);
+  }, []);
 
-  const handleTriggerSingleUpload = (monthIndex: number) => {
-    if (processing) return;
-    pendingMonthRef.current = monthIndex;
-    singleInputRef.current?.click();
-  };
+  const handleUpdatePhotoFocus = useCallback(
+    (monthIndex: number, focusX: number, focusY: number) => {
+      setPhotos((prev) =>
+        prev.map((item, idx) =>
+          idx === monthIndex ? { ...item, focusX, focusY } : item
+        )
+      );
+    },
+    []
+  );
+
+  const handleTriggerSingleUpload = useCallback(
+    (monthIndex: number) => {
+      if (processing) return;
+      pendingMonthRef.current = monthIndex;
+      singleInputRef.current?.click();
+    },
+    [processing]
+  );
 
   const handleFilesSelected = async (files: FileList | null, onlyMonth: number | null) => {
     if (!files || files.length === 0 || processing) return;
@@ -252,17 +274,17 @@ export default function App() {
     showToast('已清空所有月份圖片');
   };
 
-  const handleOpenCropModal = (monthIndex: number) => {
+  const handleOpenCropModal = useCallback((monthIndex: number) => {
     setActiveMonth(monthIndex);
     setCropMonthIndex(monthIndex);
     setCropModalOpen(true);
-  };
+  }, []);
 
-  const handleOpenDateEventModal = (month: number, day: number) => {
+  const handleOpenDateEventModal = useCallback((month: number, day: number) => {
     setActiveMonth(month - 1);
     setEditingDate({ month, day });
     setDateModalOpen(true);
-  };
+  }, []);
 
   const handleSaveCustomEvent = (event: CustomDateEvent) => {
     const key = `${event.month}-${event.day}`;
@@ -296,7 +318,38 @@ export default function App() {
     }
   };
 
+  const handleResetAll = () => {
+    photos.forEach((p) => {
+      if (p.url && p.url.startsWith('blob:')) URL.revokeObjectURL(p.url);
+    });
+    clearStoredAppState();
+    setConfig({
+      ...DEFAULT_CONFIG,
+      blessings: [...DEFAULT_BLESSINGS],
+      monthAliases: [...DEFAULT_CONFIG.monthAliases],
+      customEvents: {},
+    });
+    setPhotos(createSamplePhotos());
+    setActiveMonth(0);
+    setSinglePageIndex(0);
+    setShowGuides(false);
+    setUserZoomed(false);
+    setCurrentStep(1);
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('cfg')) {
+        url.searchParams.delete('cfg');
+        window.history.replaceState({}, '', url.toString());
+      }
+    } catch {
+      // Ignore history errors
+    }
+    showToast('已重設為預設桌曆設定');
+  };
+
   const handleDownloadActivePng = async () => {
+    if (exportingPng) return;
+    setExportingPng(true);
     showToast(`正在合成 ${activeMonth + 1} 月高畫質 PNG…`);
     try {
       const blob = await renderCalendarPageToPngBlob(activeMonth + 1, config, photos);
@@ -307,16 +360,21 @@ export default function App() {
       document.body.appendChild(a);
       a.click();
       a.remove();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1200);
       showToast(`已下載 ${activeMonth + 1} 月高畫質 PNG`);
     } catch {
       showToast('PNG 下載失敗，請稍後再試');
+    } finally {
+      setExportingPng(false);
     }
   };
 
   const handlePrint = async (selectedPages?: number[]) => {
+    if (printingRef.current) return;
+    printingRef.current = true;
     setPrintPageFilter(selectedPages && selectedPages.length > 0 ? selectedPages : null);
     const cleanup = () => {
+      printingRef.current = false;
       setPrintPageFilter(null);
       window.removeEventListener('afterprint', cleanup);
     };
@@ -388,13 +446,11 @@ export default function App() {
           photos={photos}
           activeMonth={activeMonth}
           processing={processing}
+          exportingPng={exportingPng}
           onUpdateConfig={handleUpdateConfig}
           onSelectStyle={handleSelectStyle}
           onSelectFont={handleSelectFont}
-          onSelectMonth={(idx) => {
-            setActiveMonth(idx);
-            setSinglePageIndex(idx + 1);
-          }}
+          onSelectMonth={handleSelectSheetMonth}
           onPreviewCover={() => {
             setViewMode('single');
             setSinglePageIndex(0);
@@ -414,6 +470,7 @@ export default function App() {
           onResetBlessings={() =>
             handleUpdateConfig({ blessings: [...DEFAULT_BLESSINGS] })
           }
+          onResetAll={handleResetAll}
           onOpenExportPreview={() => setExportModalOpen(true)}
           onPrint={() => void handlePrint()}
           onDownloadActivePng={() => void handleDownloadActivePng()}
@@ -610,10 +667,7 @@ export default function App() {
                     zoomScale={zoomPercent / 100}
                     activeMonth={activeMonth}
                     showGuides={showGuides}
-                    onSelectMonth={(m) => {
-                      setActiveMonth(m);
-                      setSinglePageIndex(m + 1);
-                    }}
+                    onSelectMonth={handleSelectSheetMonth}
                     onUpdatePhotoFocus={handleUpdatePhotoFocus}
                     onOpenCropModal={handleOpenCropModal}
                     onTriggerUploadMonth={handleTriggerSingleUpload}

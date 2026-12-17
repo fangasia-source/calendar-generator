@@ -12,36 +12,27 @@ import type {
   StyleId,
   WeekStart,
 } from '../types/calendar';
+import {
+  getDaysInMonth,
+  getMonthFirstWeekday,
+  getWeekdayUtc,
+} from '../utils/calendarDate';
 
-export const MONTH_START: Record<number, number> = {
-  1: 5,
-  2: 1,
-  3: 1,
-  4: 4,
-  5: 6,
-  6: 2,
-  7: 4,
-  8: 0,
-  9: 3,
-  10: 5,
-  11: 1,
-  12: 3,
-};
+export const CALENDAR_YEAR = 2027;
 
-export const MONTH_DAYS: Record<number, number> = {
-  1: 31,
-  2: 28,
-  3: 31,
-  4: 30,
-  5: 31,
-  6: 30,
-  7: 31,
-  8: 31,
-  9: 30,
-  10: 31,
-  11: 30,
-  12: 31,
-};
+export const MONTH_START: Record<number, number> = Object.fromEntries(
+  Array.from({ length: 12 }, (_, idx) => {
+    const m = idx + 1;
+    return [m, getMonthFirstWeekday(CALENDAR_YEAR, m)];
+  })
+);
+
+export const MONTH_DAYS: Record<number, number> = Object.fromEntries(
+  Array.from({ length: 12 }, (_, idx) => {
+    const m = idx + 1;
+    return [m, getDaysInMonth(CALENDAR_YEAR, m)];
+  })
+);
 
 export const MONTH_ZH = [
   '壹月',
@@ -874,29 +865,34 @@ function getMoonPhaseFromLunar(lunarText: string): MoonPhaseKind | null {
   return null;
 }
 
-export function makeMonthSlots(month: number, weekStart: WeekStart): (DaySlot | null)[] {
+export function makeMonthSlots(
+  month: number,
+  weekStart: WeekStart,
+  year: number = CALENDAR_YEAR
+): (DaySlot | null)[] {
+  const safeMonth = Math.max(1, Math.min(12, Math.trunc(month)));
   const slots: (DaySlot | null)[] = Array(35).fill(null);
-  const sundayStart = MONTH_START[month];
+  const sundayStart = getMonthFirstWeekday(year, safeMonth);
   const start = weekStart === 'sunday' ? sundayStart : (sundayStart + 6) % 7;
-  const count = MONTH_DAYS[month];
+  const count = getDaysInMonth(year, safeMonth);
   const folds = start + count > 35;
-  const lunarArr = LUNAR_2027[month];
+  const lunarArr = year === CALENDAR_YEAR ? (LUNAR_2027[safeMonth] ?? []) : [];
 
   for (let d = 1; d <= count; d++) {
     const raw = start + d - 1;
     const index = raw >= 35 ? raw - 35 : raw;
     let displayText = String(d).padStart(2, '0');
-    if (raw === 35) displayText = '-' + displayText;
+    if (raw >= 35) displayText = '-' + displayText;
     if (folds && raw === 34) displayText += '-';
 
-    const realWeekday = (sundayStart + d - 1) % 7; // 0 = Sun, 6 = Sat
+    const realWeekday = getWeekdayUtc(year, safeMonth, d); // 0 = Sun, 6 = Sat
     const isSunday = realWeekday === 0;
     const isSaturday = realWeekday === 6;
     const isWeekend = isSunday || isSaturday;
 
-    const key = `${month}-${d}`;
-    const label = HOLIDAY_MAP.get(key);
-    const isOffDay = OFF_DAYS.has(key);
+    const key = `${safeMonth}-${d}`;
+    const label = year === CALENDAR_YEAR ? HOLIDAY_MAP.get(key) : undefined;
+    const isOffDay = year === CALENDAR_YEAR ? OFF_DAYS.has(key) : false;
     const lunarText = lunarArr[d - 1] ?? '';
 
     slots[index] = {
@@ -910,8 +906,8 @@ export function makeMonthSlots(month: number, weekStart: WeekStart): (DaySlot | 
       holidayFull: label ? label[2] : '',
       holidayShort: label ? label[3] : '',
       isHolidayOfficial: label ? label[4] : false,
-      isSolarTerm: SOLAR_TERM_KEYS.has(key),
-      moonPhase: getMoonPhaseFromLunar(lunarText),
+      isSolarTerm: year === CALENDAR_YEAR ? SOLAR_TERM_KEYS.has(key) : false,
+      moonPhase: lunarText ? getMoonPhaseFromLunar(lunarText) : null,
     };
   }
 

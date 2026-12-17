@@ -1,5 +1,5 @@
 import { Crop, Upload } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { memo, useMemo, useRef, useState } from 'react';
 import {
   CALENDAR_STYLES,
   FONT_PAIRINGS,
@@ -10,6 +10,7 @@ import {
   makeMonthSlots,
 } from '../data/calendar2027';
 import type { CalendarConfig, MoonPhaseKind, PhotoSlot } from '../types/calendar';
+import { getWeekHeaders, resolveBuiltInDayLabel } from '../utils/calendarDate';
 import { computeCropLayout } from '../utils/cropMath';
 import { computeSheetMetrics } from '../utils/sheetLayout';
 import { CroppedImage } from './CroppedImage';
@@ -30,7 +31,7 @@ interface CalendarSheetProps {
   onEditDate?: (month: number, day: number) => void;
 }
 
-export function CalendarSheet({
+export const CalendarSheet = memo(function CalendarSheet({
   pageIndex,
   config,
   photos,
@@ -46,7 +47,7 @@ export function CalendarSheet({
   const paper = PAPER_SIZES[config.size];
   const styleSpec = CALENDAR_STYLES[config.style];
   const fontSpec = FONT_PAIRINGS[config.font];
-  const metrics = computeSheetMetrics(config);
+  const metrics = useMemo(() => computeSheetMetrics(config), [config]);
 
   const sheetCssVars = {
     '--cal-w': `${paper.w}mm`,
@@ -191,7 +192,7 @@ export function CalendarSheet({
       onEditDate={onEditDate}
     />
   );
-}
+});
 
 function MoonPhaseGlyph({
   phase,
@@ -344,28 +345,15 @@ function MonthSheet({
     moved: boolean;
   } | null>(null);
 
-  const slots = makeMonthSlots(month, config.weekStart);
+  const slots = useMemo(
+    () => makeMonthSlots(month, config.weekStart),
+    [month, config.weekStart]
+  );
 
-  const weekHeaders =
-    config.weekStart === 'sunday'
-      ? [
-          { en: styleSpec.uppercaseWeeks ? 'SUN' : 'Sun.', zh: '日', weekend: true },
-          { en: styleSpec.uppercaseWeeks ? 'MON' : 'Mon.', zh: '一', weekend: false },
-          { en: styleSpec.uppercaseWeeks ? 'TUE' : 'Tues.', zh: '二', weekend: false },
-          { en: styleSpec.uppercaseWeeks ? 'WED' : 'Wed.', zh: '三', weekend: false },
-          { en: styleSpec.uppercaseWeeks ? 'THU' : 'Thur.', zh: '四', weekend: false },
-          { en: styleSpec.uppercaseWeeks ? 'FRI' : 'Fri.', zh: '五', weekend: false },
-          { en: styleSpec.uppercaseWeeks ? 'SAT' : 'Sat.', zh: '六', weekend: true },
-        ]
-      : [
-          { en: styleSpec.uppercaseWeeks ? 'MON' : 'Mon.', zh: '一', weekend: false },
-          { en: styleSpec.uppercaseWeeks ? 'TUE' : 'Tues.', zh: '二', weekend: false },
-          { en: styleSpec.uppercaseWeeks ? 'WED' : 'Wed.', zh: '三', weekend: false },
-          { en: styleSpec.uppercaseWeeks ? 'THU' : 'Thur.', zh: '四', weekend: false },
-          { en: styleSpec.uppercaseWeeks ? 'FRI' : 'Fri.', zh: '五', weekend: false },
-          { en: styleSpec.uppercaseWeeks ? 'SAT' : 'Sat.', zh: '六', weekend: true },
-          { en: styleSpec.uppercaseWeeks ? 'SUN' : 'Sun.', zh: '日', weekend: true },
-        ];
+  const weekHeaders = useMemo(
+    () => getWeekHeaders(config.weekStart, styleSpec.uppercaseWeeks),
+    [config.weekStart, styleSpec.uppercaseWeeks]
+  );
 
   const blessingChars = Array.from(config.blessings[month - 1] ?? '');
 
@@ -707,14 +695,12 @@ function MonthSheet({
                     ? config.accentColor
                     : styleSpec.inkColor;
 
-              let builtInLabel = compactLabel ? entry.holidayShort : entry.holidayFull;
-              if (entry.isSolarTerm && !config.showSolarTerms) {
-                if (!entry.isHolidayOfficial) {
-                  builtInLabel = '';
-                } else if (month === 2 && entry.day === 4) {
-                  builtInLabel = '小年夜';
-                }
-              }
+              const builtInLabel = resolveBuiltInDayLabel(
+                month,
+                entry,
+                compactLabel,
+                config.showSolarTerms
+              );
 
               const bottomLabelText = customEvent ? customEvent.title : builtInLabel;
               const bottomLabelColor = customEvent ? customEvent.color : config.accentColor;

@@ -2,9 +2,23 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
+  /* Semantic iOS HIG Design Tokens */
   --ui-bg: #0a0a0c;
+  --ui-surface: rgba(20, 20, 24, 0.94);
+  --ui-surface-elevated: rgba(255, 255, 255, 0.06);
   --ui-glass: rgba(24, 24, 29, 0.72);
+  --ui-primary: #ffffff;
+  --ui-primary-ink: #09090b;
+  --ui-text-primary: #f4f4f6;
+  --ui-text-secondary: #a1a1aa;
   --ui-border: rgba(255, 255, 255, 0.08);
+  --ui-border-strong: rgba(255, 255, 255, 0.16);
+  --ui-success: #34d399;
+  --ui-warning: #fbbf24;
+  --ui-error: #f87171;
+  --ui-ring: rgba(255, 255, 255, 0.55);
+
+  /* Sheet preview scale */
   --cal-zoom: 0.85;
 }
 
@@ -13,9 +27,24 @@
   body {
     font-family: "Plus Jakarta Sans", "Noto Sans TC", -apple-system, BlinkMacSystemFont, sans-serif;
     background-color: var(--ui-bg);
-    color: #f4f4f6;
+    color: var(--ui-text-primary);
     overflow-x: hidden;
     max-width: 100%;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  [role="button"]:focus-visible,
+  [role="tab"]:focus-visible {
+    outline: 2px solid var(--ui-ring);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled):active {
+    transform: scale(0.985);
   }
 
   .tabular-nums {
@@ -77,7 +106,7 @@
   padding: calc(var(--cal-margin) + var(--cal-binding)) var(--cal-margin) var(--cal-margin);
   position: relative;
   overflow: hidden;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--ui-border);
   font-variant-numeric: lining-nums tabular-nums;
   box-sizing: border-box;
 }

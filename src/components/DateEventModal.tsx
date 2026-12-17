@@ -1,11 +1,8 @@
-import { CalendarPlus, Check, Trash2, X } from 'lucide-react';
+import { AlertCircle, CalendarPlus, Check, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import {
-  EVENT_COLOR_PRESETS,
-  LUNAR_2027,
-  MONTH_DAYS,
-} from '../data/calendar2027';
+import { EVENT_COLOR_PRESETS, LUNAR_2027 } from '../data/calendar2027';
 import type { CustomDateEvent, EventCategory } from '../types/calendar';
+import { getDaysInMonth } from '../utils/calendarDate';
 
 interface DateEventModalProps {
   isOpen: boolean;
@@ -44,14 +41,16 @@ export function DateEventModal({
   const [category, setCategory] = useState<EventCategory>('anniversary');
   const [color, setColor] = useState('#E11D48');
   const [highlightDayNumber, setHighlightDayNumber] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
     const m = Math.max(1, Math.min(12, initialMonth));
-    const maxD = MONTH_DAYS[m];
+    const maxD = getDaysInMonth(2027, m);
     const d = Math.max(1, Math.min(maxD, initialDay));
     setMonth(m);
     setDay(d);
+    setErrorMsg('');
 
     const existing = existingEvents[`${m}-${d}`];
     if (existing) {
@@ -80,13 +79,14 @@ export function DateEventModal({
 
   const key = `${month}-${day}`;
   const hasExisting = Boolean(existingEvents[key]);
-  const maxDays = MONTH_DAYS[month];
+  const maxDays = getDaysInMonth(2027, month);
   const lunarStr = LUNAR_2027[month]?.[day - 1] ?? '';
 
   const handleMonthOrDayChange = (nextM: number, nextD: number) => {
-    const safeD = Math.min(nextD, MONTH_DAYS[nextM]);
+    const safeD = Math.min(nextD, getDaysInMonth(2027, nextM));
     setMonth(nextM);
     setDay(safeD);
+    setErrorMsg('');
     const existing = existingEvents[`${nextM}-${safeD}`];
     if (existing) {
       setTitle(existing.title);
@@ -100,8 +100,11 @@ export function DateEventModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = title.trim().slice(0, 12);
-    if (!cleaned) return;
+    const cleaned = Array.from(title.trim()).slice(0, 12).join('');
+    if (!cleaned) {
+      setErrorMsg('請輸入要顯示在日期下方的事件名稱');
+      return;
+    }
     onSaveEvent({
       month,
       day,
@@ -123,8 +126,9 @@ export function DateEventModal({
     >
       <form
         onSubmit={handleSubmit}
+        noValidate
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-md bg-[#141418]/95 backdrop-blur-xl border border-white/10 rounded-t-[24px] sm:rounded-[16px] shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+        className="w-full sm:max-w-md bg-[var(--ui-surface)] backdrop-blur-xl border border-[var(--ui-border-strong)] rounded-t-[24px] sm:rounded-[16px] shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
       >
         {/* Mobile Drag Handle */}
         <div className="sm:hidden flex justify-center pt-2.5 pb-1">
@@ -132,7 +136,7 @@ export function DateEventModal({
         </div>
 
         {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--ui-border)]">
           <div className="flex items-center gap-2 min-w-0">
             <CalendarPlus className="w-4 h-4 text-zinc-300 shrink-0" />
             <div className="min-w-0">
@@ -161,7 +165,7 @@ export function DateEventModal({
               <select
                 value={month}
                 onChange={(e) => handleMonthOrDayChange(Number(e.target.value), day)}
-                className="w-full px-3 py-2 rounded-[10px] bg-white/[0.06] border border-white/[0.1] text-white focus:outline-none focus:border-white/40"
+                className="w-full px-3 py-2 rounded-[10px] bg-white/[0.06] border border-[var(--ui-border-strong)] text-white focus:outline-none focus:border-white/40"
               >
                 {Array.from({ length: 12 }, (_, idx) => idx + 1).map((m) => (
                   <option key={m} value={m} className="bg-zinc-900">
@@ -175,7 +179,7 @@ export function DateEventModal({
               <select
                 value={day}
                 onChange={(e) => handleMonthOrDayChange(month, Number(e.target.value))}
-                className="w-full px-3 py-2 rounded-[10px] bg-white/[0.06] border border-white/[0.1] text-white focus:outline-none focus:border-white/40"
+                className="w-full px-3 py-2 rounded-[10px] bg-white/[0.06] border border-[var(--ui-border-strong)] text-white focus:outline-none focus:border-white/40"
               >
                 {Array.from({ length: maxDays }, (_, idx) => idx + 1).map((d) => (
                   <option key={d} value={d} className="bg-zinc-900">
@@ -198,7 +202,7 @@ export function DateEventModal({
                   className={`min-h-[38px] px-2.5 py-1.5 rounded-[10px] border font-medium transition-colors cursor-pointer ${
                     category === opt.id
                       ? 'bg-white text-zinc-950 border-white'
-                      : 'bg-white/[0.04] text-zinc-300 border-white/[0.08] hover:bg-white/[0.08]'
+                      : 'bg-white/[0.04] text-zinc-300 border-[var(--ui-border)] hover:bg-white/[0.08]'
                   }`}
                 >
                   {opt.label}
@@ -207,11 +211,11 @@ export function DateEventModal({
             </div>
           </div>
 
-          {/* Title Input + Quick Fill */}
+          {/* Title Input + Quick Fill + Inline Validation */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <label htmlFor="event-title-input" className="text-zinc-400">
-                顯示文字（最多 12 字，建議 2–6 字最佳）
+                顯示文字 <span className="text-red-400">*</span>（最多 12 字）
               </label>
               <span className="text-[11px] text-zinc-500 tabular-nums">
                 {Array.from(title).length}/12
@@ -222,18 +226,43 @@ export function DateEventModal({
               type="text"
               maxLength={12}
               autoFocus
+              required
+              aria-invalid={Boolean(errorMsg)}
+              aria-describedby={errorMsg ? 'event-title-error' : undefined}
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                if (errorMsg && e.target.value.trim()) {
+                  setErrorMsg('');
+                }
+              }}
               placeholder="例如：結婚紀念、媽媽生日、日本旅遊"
-              className="w-full px-3 py-2.5 rounded-[10px] bg-white/[0.06] border border-white/[0.12] text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-white/40"
+              className={`w-full px-3 py-2.5 rounded-[10px] bg-white/[0.06] border text-sm text-white placeholder:text-zinc-500 focus:outline-none ${
+                errorMsg
+                  ? 'border-red-400/80 focus:border-red-400'
+                  : 'border-[var(--ui-border-strong)] focus:border-white/40'
+              }`}
             />
+            {errorMsg && (
+              <p
+                id="event-title-error"
+                role="alert"
+                className="flex items-center gap-1.5 text-[11px] text-red-400"
+              >
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>{errorMsg}</span>
+              </p>
+            )}
             <div className="flex flex-wrap gap-1.5">
               {QUICK_TITLES[category].map((sample) => (
                 <button
                   key={sample}
                   type="button"
-                  onClick={() => setTitle(sample)}
-                  className="px-2.5 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.12] border border-white/[0.08] text-[11px] text-zinc-300 cursor-pointer"
+                  onClick={() => {
+                    setTitle(sample);
+                    setErrorMsg('');
+                  }}
+                  className="px-2.5 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.12] border border-[var(--ui-border)] text-[11px] text-zinc-300 cursor-pointer"
                 >
                   {sample}
                 </button>
@@ -286,7 +315,7 @@ export function DateEventModal({
           </div>
 
           {/* Live Mini Cell Preview */}
-          <div className="p-3 rounded-[12px] bg-[#0A0A0C] border border-white/[0.08] flex items-center justify-between">
+          <div className="p-3 rounded-[12px] bg-[#0A0A0C] border border-[var(--ui-border)] flex items-center justify-between">
             <span className="text-zinc-400">格子預覽效果</span>
             <div className="w-16 py-1.5 px-2 rounded-lg bg-white text-center flex flex-col items-center">
               <span
@@ -307,7 +336,7 @@ export function DateEventModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 border-t border-white/10 flex items-center justify-between gap-2 bg-[#141418]">
+        <div className="p-4 border-t border-[var(--ui-border)] flex items-center justify-between gap-2 bg-[#141418]">
           {hasExisting ? (
             <button
               type="button"
@@ -334,7 +363,6 @@ export function DateEventModal({
             </button>
             <button
               type="submit"
-              disabled={!title.trim()}
               className="min-h-[42px] px-4 py-2 rounded-[10px] bg-white text-zinc-950 hover:bg-zinc-200 disabled:opacity-40 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
             >
               <Check className="w-3.5 h-3.5" />

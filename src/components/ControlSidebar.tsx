@@ -54,6 +54,7 @@ interface ControlSidebarProps {
   photos: PhotoSlot[];
   activeMonth: number; // 0..11
   processing: boolean;
+  exportingPng: boolean;
   onUpdateConfig: (patch: Partial<CalendarConfig>) => void;
   onSelectStyle: (styleId: StyleId) => void;
   onSelectFont: (fontId: FontId) => void;
@@ -67,6 +68,7 @@ interface ControlSidebarProps {
   onClearAllPhotos: () => void;
   onUpdateBlessing: (monthIndex: number, value: string) => void;
   onResetBlessings: () => void;
+  onResetAll: () => void;
   onOpenExportPreview: () => void;
   onPrint: () => void;
   onDownloadActivePng: () => void;
@@ -112,6 +114,7 @@ export function ControlSidebar({
   photos,
   activeMonth,
   processing,
+  exportingPng,
   onUpdateConfig,
   onSelectStyle,
   onSelectFont,
@@ -125,6 +128,7 @@ export function ControlSidebar({
   onClearAllPhotos,
   onUpdateBlessing,
   onResetBlessings,
+  onResetAll,
   onOpenExportPreview,
   onPrint,
   onDownloadActivePng,
@@ -142,6 +146,7 @@ export function ControlSidebar({
   const [eventsOpen, setEventsOpen] = useState(false);
   const [step4SpecsOpen, setStep4SpecsOpen] = useState(false);
   const [step4CheckOpen, setStep4CheckOpen] = useState(false);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [composingIdx, setComposingIdx] = useState<number | null>(null);
   const scrollBodyRef = useRef<HTMLDivElement>(null);
 
@@ -802,9 +807,14 @@ export function ControlSidebar({
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs text-zinc-400" htmlFor="cover-title-input">
-                  封面標題（最多 20 字）
-                </label>
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs text-zinc-400" htmlFor="cover-title-input">
+                    封面標題（最多 20 字）
+                  </label>
+                  <span className="text-[11px] text-zinc-500 tabular-nums">
+                    {Array.from(config.coverTitle).length}/20
+                  </span>
+                </div>
                 <input
                   id="cover-title-input"
                   type="text"
@@ -812,20 +822,32 @@ export function ControlSidebar({
                   disabled={!config.includeCover}
                   value={config.coverTitle}
                   onChange={(e) => onUpdateConfig({ coverTitle: e.target.value })}
+                  placeholder="例如：丁未羊年、我們的一年"
                   className="w-full px-3 py-2.5 rounded-[10px] bg-white/[0.05] border border-white/[0.1] text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-white/40 disabled:opacity-40"
                 />
+                {config.includeCover && !config.coverTitle.trim() && (
+                  <p className="text-[11px] text-amber-400">
+                    封面標題目前空白，封面將僅顯示 2027 年份。
+                  </p>
+                )}
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs text-zinc-400" htmlFor="signature-input">
-                  頁尾署名（最多 40 字）
-                </label>
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs text-zinc-400" htmlFor="signature-input">
+                    頁尾署名（最多 40 字）
+                  </label>
+                  <span className="text-[11px] text-zinc-500 tabular-nums">
+                    {Array.from(config.signature).length}/40
+                  </span>
+                </div>
                 <input
                   id="signature-input"
                   type="text"
                   maxLength={40}
                   value={config.signature}
                   onChange={(e) => onUpdateConfig({ signature: e.target.value })}
+                  placeholder="例如：My 2027 Calendar"
                   className="w-full px-3 py-2.5 rounded-[10px] bg-white/[0.05] border border-white/[0.1] text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-white/40"
                 />
               </div>
@@ -1279,11 +1301,16 @@ export function ControlSidebar({
               {config.size === 'MOBILE' ? (
                 <button
                   type="button"
+                  disabled={exportingPng}
                   onClick={onDownloadActivePng}
-                  className="w-full min-h-[42px] px-4 py-2 rounded-[12px] bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-white font-medium text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  className="w-full min-h-[42px] px-4 py-2 rounded-[12px] bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-white font-medium text-xs flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
                 >
                   <Download className="w-4 h-4" />
-                  <span>下載 {activeMonth + 1} 月手機桌布</span>
+                  <span>
+                    {exportingPng
+                      ? '正在合成桌布…'
+                      : `下載 ${activeMonth + 1} 月手機桌布`}
+                  </span>
                 </button>
               ) : (
                 <button
@@ -1309,11 +1336,14 @@ export function ControlSidebar({
                 ) : (
                   <button
                     type="button"
+                    disabled={exportingPng}
                     onClick={onDownloadActivePng}
-                    className="min-h-[40px] px-3 py-2 rounded-[12px] bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-200 font-medium text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    className="min-h-[40px] px-3 py-2 rounded-[12px] bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-200 font-medium text-xs flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>下載 {activeMonth + 1} 月 PNG</span>
+                    <span>
+                      {exportingPng ? '合成中…' : `下載 ${activeMonth + 1} 月 PNG`}
+                    </span>
                   </button>
                 )}
                 <button
@@ -1325,10 +1355,54 @@ export function ControlSidebar({
                   <span>複製設定連結</span>
                 </button>
               </div>
+
+              <div className="pt-2 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setResetConfirmOpen(true)}
+                  className="text-[11px] text-zinc-400 hover:text-red-300 flex items-center gap-1 py-1 cursor-pointer transition-colors"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>重設全部設定為預設值</span>
+                </button>
+              </div>
             </section>
           </>
         )}
       </div>
+
+      {/* Bottom Sheet: Reset All Confirmation */}
+      <BottomSheet
+        isOpen={resetConfirmOpen}
+        title="重設全部桌曆設定"
+        subtitle="將恢復出廠預設版型、文字與範例照片"
+        onClose={() => setResetConfirmOpen(false)}
+        footer={
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setResetConfirmOpen(false)}
+              className="min-h-[42px] px-3 py-2 rounded-[12px] bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-zinc-200 text-xs font-medium cursor-pointer"
+            >
+              保留目前設定
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setResetConfirmOpen(false);
+                onResetAll();
+              }}
+              className="min-h-[42px] px-3 py-2 rounded-[12px] bg-red-500 hover:bg-red-400 text-white text-xs font-semibold cursor-pointer"
+            >
+              確認全部重設
+            </button>
+          </div>
+        }
+      >
+        <p className="text-xs text-zinc-300 leading-relaxed">
+          執行重設後，目前的尺寸、版型風格、字型、格線設定、自訂節日標記與匯入的圖片都會還原為預設狀態，無法復原。
+        </p>
+      </BottomSheet>
 
       {/* Bottom Sheet: All 12 Months Photo Overview */}
       <BottomSheet
