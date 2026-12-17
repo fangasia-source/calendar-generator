@@ -1,5 +1,71 @@
-import { CALENDAR_STYLES, DEFAULT_BLESSINGS, DEFAULT_CONFIG, FONT_PAIRINGS, PAPER_SIZES } from '../data/calendar2027';
-import type { CalendarConfig, FontId, PaperSizeId, PhotoSlot, StyleId, WeekStart } from '../types/calendar';
+import {
+  CALENDAR_STYLES,
+  DEFAULT_BLESSINGS,
+  DEFAULT_CONFIG,
+  FONT_PAIRINGS,
+  MONTH_ALIAS_PRESETS,
+  PAPER_SIZES,
+} from '../data/calendar2027';
+import type {
+  CalendarConfig,
+  CellAlign,
+  CustomDateEvent,
+  EventCategory,
+  FontId,
+  GridBorderStyle,
+  HeaderAlign,
+  MonthAliasPresetId,
+  PaperSizeId,
+  PhotoSlot,
+  StyleId,
+  WeekStart,
+} from '../types/calendar';
+
+const LOCAL_EVENTS_KEY = 'calendar2027_custom_events_v1';
+
+export function loadStoredCustomEvents(): Record<string, CustomDateEvent> {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_EVENTS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    return sanitizeCustomEvents(parsed);
+  } catch {
+    return {};
+  }
+}
+
+export function saveStoredCustomEvents(events: Record<string, CustomDateEvent>): void {
+  try {
+    window.localStorage.setItem(LOCAL_EVENTS_KEY, JSON.stringify(events));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function sanitizeCustomEvents(raw: unknown): Record<string, CustomDateEvent> {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: Record<string, CustomDateEvent> = {};
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (!val || typeof val !== 'object') continue;
+    const item = val as Record<string, unknown>;
+    const month = typeof item.month === 'number' ? item.month : 0;
+    const day = typeof item.day === 'number' ? item.day : 0;
+    const title = typeof item.title === 'string' ? item.title.trim().slice(0, 12) : '';
+    const category: EventCategory =
+      item.category === 'holiday' || item.category === 'anniversary' || item.category === 'memo'
+        ? item.category
+        : 'memo';
+    const color =
+      typeof item.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(item.color)
+        ? item.color
+        : '#E11D48';
+    const highlightDayNumber = Boolean(item.highlightDayNumber);
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31 && title.length > 0) {
+      out[key] = { month, day, title, category, color, highlightDayNumber };
+    }
+  }
+  return out;
+}
 
 export function encodeConfigToShareUrl(config: CalendarConfig): string {
   const payload = {
@@ -9,13 +75,24 @@ export function encodeConfigToShareUrl(config: CalendarConfig): string {
     c: config.accentColor,
     cc: config.colorCustomized ? 1 : 0,
     b: config.blessings,
+    ap: config.monthAliasPreset,
+    ma: config.monthAliases,
     sig: config.signature,
     cv: config.includeCover ? 1 : 0,
     ct: config.coverTitle,
     bd: config.includeBinding ? 1 : 0,
     ws: config.weekStart,
     ln: config.showLunar ? 1 : 0,
+    sr: config.showSolarTerms ? 1 : 0,
+    mp: config.showMoonPhase ? 1 : 0,
     bl: config.showBlessing ? 1 : 0,
+    ha: config.headerAlign,
+    ca: config.cellAlign,
+    gb: config.gridBorderStyle,
+    gg: config.gridGapMm,
+    rh: config.rowHeightScale,
+    sg: config.sectionGapScale,
+    ev: config.customEvents,
   };
 
   const json = JSON.stringify(payload);
@@ -46,13 +123,17 @@ export function decodeConfigFromUrl(): CalendarConfig | null {
     const parsed = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
 
     const size: PaperSizeId =
-      typeof parsed.s === 'string' && parsed.s in PAPER_SIZES ? (parsed.s as PaperSizeId) : DEFAULT_CONFIG.size;
+      typeof parsed.s === 'string' && parsed.s in PAPER_SIZES
+        ? (parsed.s as PaperSizeId)
+        : DEFAULT_CONFIG.size;
     const style: StyleId =
       typeof parsed.st === 'string' && parsed.st in CALENDAR_STYLES
         ? (parsed.st as StyleId)
         : DEFAULT_CONFIG.style;
     const font: FontId =
-      typeof parsed.f === 'string' && parsed.f in FONT_PAIRINGS ? (parsed.f as FontId) : DEFAULT_CONFIG.font;
+      typeof parsed.f === 'string' && parsed.f in FONT_PAIRINGS
+        ? (parsed.f as FontId)
+        : DEFAULT_CONFIG.font;
     const accentColor =
       typeof parsed.c === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.c)
         ? parsed.c
@@ -64,6 +145,57 @@ export function decodeConfigFromUrl(): CalendarConfig | null {
           )
         : [...DEFAULT_BLESSINGS];
 
+    const validPresetIds: readonly MonthAliasPresetId[] = [
+      'floral',
+      'zhi',
+      'zhiShort',
+      'lulu',
+      'season',
+      'poetic',
+      'none',
+      'custom',
+    ];
+    const monthAliasPreset: MonthAliasPresetId =
+      typeof parsed.ap === 'string' && validPresetIds.includes(parsed.ap as MonthAliasPresetId)
+        ? (parsed.ap as MonthAliasPresetId)
+        : DEFAULT_CONFIG.monthAliasPreset;
+    const fallbackAliases =
+      monthAliasPreset !== 'custom'
+        ? MONTH_ALIAS_PRESETS[monthAliasPreset].values
+        : DEFAULT_CONFIG.monthAliases;
+    const monthAliases =
+      Array.isArray(parsed.ma) && parsed.ma.length === 12
+        ? parsed.ma.map((item, idx) =>
+            typeof item === 'string' ? Array.from(item).slice(0, 4).join('') : fallbackAliases[idx]
+          )
+        : [...fallbackAliases];
+
+    const headerAlign: HeaderAlign =
+      parsed.ha === 'left' || parsed.ha === 'split' || parsed.ha === 'center'
+        ? parsed.ha
+        : DEFAULT_CONFIG.headerAlign;
+    const cellAlign: CellAlign =
+      parsed.ca === 'left' || parsed.ca === 'center'
+        ? parsed.ca
+        : DEFAULT_CONFIG.cellAlign;
+    const gridBorderStyle: GridBorderStyle =
+      parsed.gb === 'none' || parsed.gb === 'rows' || parsed.gb === 'full' || parsed.gb === 'auto'
+        ? parsed.gb
+        : DEFAULT_CONFIG.gridBorderStyle;
+
+    const gridGapMm =
+      typeof parsed.gg === 'number' && parsed.gg >= 0 && parsed.gg <= 2.4
+        ? parsed.gg
+        : DEFAULT_CONFIG.gridGapMm;
+    const rowHeightScale =
+      typeof parsed.rh === 'number' && parsed.rh >= 0.85 && parsed.rh <= 1.15
+        ? parsed.rh
+        : DEFAULT_CONFIG.rowHeightScale;
+    const sectionGapScale =
+      typeof parsed.sg === 'number' && parsed.sg >= 0.7 && parsed.sg <= 1.4
+        ? parsed.sg
+        : DEFAULT_CONFIG.sectionGapScale;
+
     return {
       size,
       style,
@@ -71,13 +203,24 @@ export function decodeConfigFromUrl(): CalendarConfig | null {
       accentColor,
       colorCustomized: parsed.cc === 1,
       blessings,
+      monthAliasPreset,
+      monthAliases,
       signature: typeof parsed.sig === 'string' ? parsed.sig.slice(0, 40) : DEFAULT_CONFIG.signature,
       includeCover: parsed.cv !== 0,
       coverTitle: typeof parsed.ct === 'string' ? parsed.ct.slice(0, 20) : DEFAULT_CONFIG.coverTitle,
       includeBinding: parsed.bd !== 0,
       weekStart: parsed.ws === 'monday' ? ('monday' as WeekStart) : 'sunday',
       showLunar: parsed.ln !== 0,
+      showSolarTerms: parsed.sr !== 0,
+      showMoonPhase: parsed.mp === 1,
       showBlessing: parsed.bl !== 0,
+      headerAlign,
+      cellAlign,
+      gridBorderStyle,
+      gridGapMm,
+      rowHeightScale,
+      sectionGapScale,
+      customEvents: sanitizeCustomEvents(parsed.ev),
     };
   } catch {
     return null;

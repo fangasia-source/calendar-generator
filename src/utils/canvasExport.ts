@@ -3,13 +3,13 @@ import {
   FONT_PAIRINGS,
   MONTH_EN,
   MONTH_ZH,
-  MONTH_ZHI,
   PAPER_SIZES,
   SEASON,
   makeMonthSlots,
 } from '../data/calendar2027';
-import type { CalendarConfig, PhotoSlot } from '../types/calendar';
+import type { CalendarConfig, MoonPhaseKind, PhotoSlot } from '../types/calendar';
 import { computeCropLayout } from './cropMath';
+import { computeSheetMetrics } from './sheetLayout';
 
 async function loadImageElement(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -41,6 +41,60 @@ function drawRoundedRectPath(
   ctx.lineTo(x, y + radius);
   ctx.quadraticCurveTo(x, y, x + radius, y);
   ctx.closePath();
+}
+
+function drawMoonPhaseOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  phase: MoonPhaseKind,
+  cx: number,
+  cy: number,
+  radius: number,
+  inkColor: string,
+  mutedColor: string,
+  paperBg: string,
+  isDarkPaper: boolean
+) {
+  const brightFill = isDarkPaper ? inkColor : '#FFF9E6';
+  const darkFill = isDarkPaper ? paperBg : mutedColor;
+
+  ctx.save();
+  ctx.lineWidth = Math.max(1.2, radius * 0.18);
+  ctx.strokeStyle = mutedColor;
+
+  if (phase === 'new') {
+    ctx.fillStyle = darkFill;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (phase === 'full') {
+    ctx.fillStyle = brightFill;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = darkFill;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = brightFill;
+    ctx.beginPath();
+    if (phase === 'first-quarter') {
+      ctx.arc(cx, cy, radius, -Math.PI / 2, Math.PI / 2, false);
+    } else {
+      ctx.arc(cx, cy, radius, Math.PI / 2, -Math.PI / 2, false);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  ctx.restore();
 }
 
 async function drawCroppedPhotoOnCanvas(
@@ -103,10 +157,9 @@ export async function renderCalendarPageToPngBlob(
   const paper = PAPER_SIZES[config.size];
   const styleSpec = CALENDAR_STYLES[config.style];
   const fontSpec = FONT_PAIRINGS[config.font];
-  const bindingMm = config.includeBinding ? paper.binding : 0;
+  const metrics = computeSheetMetrics(config);
 
-  // High-resolution scale: ~10 px per mm (e.g. A5 1480 x 2100 px)
-  const pxPerMm = 10;
+  const pxPerMm = config.size === 'MOBILE' ? 18 : 10;
   const ptToPx = (pt: number) => (pt * 25.4) / 72 * pxPerMm;
   const mm = (val: number) => val * pxPerMm;
 
@@ -116,12 +169,11 @@ export async function renderCalendarPageToPngBlob(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('無法建立畫布');
 
-  // Paper background
   ctx.fillStyle = styleSpec.paperBg;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   const marginPx = mm(paper.margin);
-  const topPadPx = mm(paper.margin + bindingMm);
+  const topPadPx = mm(paper.margin + metrics.bindingMm);
   const contentW = canvas.width - marginPx * 2;
   const contentH = canvas.height - topPadPx - marginPx;
 
@@ -132,7 +184,7 @@ export async function renderCalendarPageToPngBlob(
   }
 
   if (pageIndex === 0) {
-    const gap = mm(2 * paper.ratio);
+    const gap = mm(Math.max(1.2, 2 * paper.ratio + metrics.gridGapMm * 0.5));
     const gridH = contentH * 0.52;
     const tileW = (contentW - gap * 2) / 3;
     const tileH = (gridH - gap * 3) / 4;
@@ -155,55 +207,52 @@ export async function renderCalendarPageToPngBlob(
       );
     }
 
-    const centerX = canvas.width / 2;
+    const isLeftCover = config.headerAlign === 'left';
+    const anchorX = isLeftCover ? marginPx : canvas.width / 2;
     const bottomCenterY = topPadPx + gridH + (contentH - gridH) * 0.48;
 
-    ctx.textAlign = 'center';
+    ctx.textAlign = isLeftCover ? 'left' : 'center';
     ctx.textBaseline = 'middle';
 
     if (config.coverTitle) {
       ctx.fillStyle = styleSpec.inkColor;
       ctx.font = `${fontSpec.zhWeight} ${ptToPx(17 * paper.ratio)}px ${fontSpec.zhFamily}`;
-      ctx.fillText(config.coverTitle, centerX, bottomCenterY - mm(22 * paper.ratio));
+      ctx.fillText(config.coverTitle, anchorX, bottomCenterY - mm(22 * paper.ratio));
     }
 
     ctx.fillStyle = config.accentColor;
     ctx.font = `${fontSpec.numWeight} ${ptToPx(68 * paper.ratio)}px ${fontSpec.numFamily}`;
-    ctx.fillText('2027', centerX, bottomCenterY + mm(4 * paper.ratio));
+    ctx.fillText('2027', anchorX, bottomCenterY + mm(4 * paper.ratio));
 
     if (config.signature) {
       ctx.fillStyle = styleSpec.mutedInkColor;
       ctx.font = `400 ${ptToPx(paper.fonts.credit)}px ${fontSpec.enFamily}`;
-      ctx.fillText(`© ${config.signature}`, centerX, bottomCenterY + mm(24 * paper.ratio));
+      ctx.fillText(`© ${config.signature}`, anchorX, bottomCenterY + mm(24 * paper.ratio));
     }
   } else {
     const month = pageIndex;
     const slotPhoto = photos[month - 1];
 
-    // Year line
-    ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = styleSpec.mutedInkColor;
     ctx.font = `400 ${ptToPx(paper.fonts.year)}px ${fontSpec.enFamily}`;
-    ctx.fillText('2027 · 丁未羊', canvas.width / 2, topPadPx + mm(2 * paper.ratio));
+    const yearY = topPadPx + mm(metrics.yearLineMm / 2);
 
-    // Photo frame
-    const contentHeightMm = paper.h - paper.margin * 2 - bindingMm;
-    const fixedChromeMm =
-      4 * paper.ratio +
-      2 * paper.ratio +
-      5 * paper.ratio +
-      10.5 * paper.ratio +
-      9 * paper.ratio +
-      paper.row * 5 +
-      9.5 * paper.ratio;
-    const adjustedPhotoMm = Math.max(
-      paper.photo * 0.88,
-      Math.min(paper.photo, contentHeightMm - fixedChromeMm)
-    );
+    if (config.headerAlign === 'left') {
+      ctx.textAlign = 'left';
+      ctx.fillText('2027 · 丁未羊', marginPx, yearY);
+    } else if (config.headerAlign === 'split') {
+      ctx.textAlign = 'left';
+      ctx.fillText('2027', marginPx, yearY);
+      ctx.textAlign = 'right';
+      ctx.fillText('丁未羊年', marginPx + contentW, yearY);
+    } else {
+      ctx.textAlign = 'center';
+      ctx.fillText('2027 · 丁未羊', canvas.width / 2, yearY);
+    }
 
-    const photoY = topPadPx + mm(5.5 * paper.ratio);
-    const photoH = mm(adjustedPhotoMm);
+    const photoY = topPadPx + mm(metrics.yearLineMm + metrics.photoMarginTopMm);
+    const photoH = mm(metrics.photoHeightMm);
     const framePad = mm(styleSpec.photoFramePaddingMm);
 
     if (framePad > 0) {
@@ -225,10 +274,11 @@ export async function renderCalendarPageToPngBlob(
       styleSpec.isDarkPaper ? '#23232A' : '#EEEEEC'
     );
 
-    // 4-character blessing
-    let cursorY = photoY + photoH + mm(4 * paper.ratio);
+    let cursorY = photoY + photoH;
     if (config.showBlessing) {
+      cursorY += mm(metrics.blessingMarginTopMm + metrics.blessingHeightMm / 2);
       const chars = Array.from(config.blessings[month - 1] ?? '');
+      ctx.textAlign = 'center';
       ctx.fillStyle = styleSpec.mutedInkColor;
       ctx.font = `400 ${ptToPx(paper.fonts.bless)}px ${fontSpec.zhFamily}`;
       const colW = contentW / 4;
@@ -237,42 +287,63 @@ export async function renderCalendarPageToPngBlob(
           ctx.fillText(chars[i], marginPx + colW * (i + 0.5), cursorY);
         }
       }
+      cursorY += mm(metrics.blessingHeightMm / 2);
     }
 
-    // Month heading
-    cursorY += mm(8 * paper.ratio);
+    cursorY += mm(metrics.headingMarginTopMm + metrics.headingHeightMm / 2);
     const zhText = MONTH_ZH[month - 1];
-    const zhiText = ` / ${MONTH_ZHI[month - 1]}`;
-    const enText = ` · ${MONTH_EN[month - 1]}`;
+    const aliasText = (config.monthAliases[month - 1] ?? '').trim();
+    const zhiText = aliasText ? ` / ${aliasText}` : '';
+    const enText = config.headerAlign === 'split' ? MONTH_EN[month - 1] : ` · ${MONTH_EN[month - 1]}`;
 
     ctx.font = `${fontSpec.zhWeight} ${ptToPx(paper.fonts.month)}px ${fontSpec.zhFamily}`;
     const zhW = ctx.measureText(zhText).width;
-    ctx.font = `400 ${ptToPx(paper.fonts.english * 0.55)}px ${fontSpec.zhFamily}`;
-    const zhiW = ctx.measureText(zhiText).width;
+    ctx.font = `400 ${ptToPx(paper.fonts.english * 0.52)}px ${fontSpec.zhFamily}`;
+    const zhiW = zhiText ? ctx.measureText(zhiText).width : 0;
     ctx.font = `${config.style === 'minimal' ? 500 : 600} ${ptToPx(paper.fonts.english)}px ${fontSpec.enFamily}`;
     const enW = ctx.measureText(enText).width;
 
-    const totalHeadingW = zhW + zhiW + enW;
-    let hx = canvas.width / 2 - totalHeadingW / 2;
-    ctx.textAlign = 'left';
+    if (config.headerAlign === 'split') {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = styleSpec.inkColor;
+      ctx.font = `${fontSpec.zhWeight} ${ptToPx(paper.fonts.month)}px ${fontSpec.zhFamily}`;
+      ctx.fillText(zhText, marginPx, cursorY);
 
-    ctx.fillStyle = styleSpec.inkColor;
-    ctx.font = `${fontSpec.zhWeight} ${ptToPx(paper.fonts.month)}px ${fontSpec.zhFamily}`;
-    ctx.fillText(zhText, hx, cursorY);
-    hx += zhW;
+      if (zhiText) {
+        ctx.fillStyle = styleSpec.mutedInkColor;
+        ctx.font = `400 ${ptToPx(paper.fonts.english * 0.52)}px ${fontSpec.zhFamily}`;
+        ctx.fillText(zhiText, marginPx + zhW, cursorY + mm(1 * paper.ratio));
+      }
 
-    ctx.fillStyle = styleSpec.mutedInkColor;
-    ctx.font = `400 ${ptToPx(paper.fonts.english * 0.55)}px ${fontSpec.zhFamily}`;
-    ctx.fillText(zhiText, hx, cursorY + mm(1 * paper.ratio));
-    hx += zhiW;
+      ctx.textAlign = 'right';
+      ctx.fillStyle = styleSpec.inkColor;
+      ctx.font = `${config.style === 'minimal' ? 500 : 600} ${ptToPx(paper.fonts.english)}px ${fontSpec.enFamily}`;
+      ctx.fillText(enText, marginPx + contentW, cursorY + mm(0.5 * paper.ratio));
+    } else {
+      const totalHeadingW = zhW + zhiW + enW;
+      let hx = config.headerAlign === 'left' ? marginPx : canvas.width / 2 - totalHeadingW / 2;
+      ctx.textAlign = 'left';
 
-    ctx.fillStyle = styleSpec.inkColor;
-    ctx.font = `${config.style === 'minimal' ? 500 : 600} ${ptToPx(paper.fonts.english)}px ${fontSpec.enFamily}`;
-    ctx.fillText(enText, hx, cursorY + mm(0.5 * paper.ratio));
+      ctx.fillStyle = styleSpec.inkColor;
+      ctx.font = `${fontSpec.zhWeight} ${ptToPx(paper.fonts.month)}px ${fontSpec.zhFamily}`;
+      ctx.fillText(zhText, hx, cursorY);
+      hx += zhW;
 
-    // Weekdays
-    cursorY += mm(8.5 * paper.ratio);
-    ctx.textAlign = 'center';
+      if (zhiText) {
+        ctx.fillStyle = styleSpec.mutedInkColor;
+        ctx.font = `400 ${ptToPx(paper.fonts.english * 0.52)}px ${fontSpec.zhFamily}`;
+        ctx.fillText(zhiText, hx, cursorY + mm(1 * paper.ratio));
+        hx += zhiW;
+      }
+
+      ctx.fillStyle = styleSpec.inkColor;
+      ctx.font = `${config.style === 'minimal' ? 500 : 600} ${ptToPx(paper.fonts.english)}px ${fontSpec.enFamily}`;
+      ctx.fillText(enText, hx, cursorY + mm(0.5 * paper.ratio));
+    }
+
+    cursorY += mm(metrics.headingHeightMm / 2 + metrics.weekdaysMarginTopMm + 2.6 * paper.ratio);
+    const isCellLeft = config.cellAlign === 'left';
+    ctx.textAlign = isCellLeft ? 'left' : 'center';
     const weekHeaders =
       config.weekStart === 'sunday'
         ? [
@@ -294,20 +365,24 @@ export async function renderCalendarPageToPngBlob(
             { en: styleSpec.uppercaseWeeks ? 'SUN' : 'Sun.', zh: '日', weekend: true },
           ];
 
-    const cellW = contentW / 7;
-    const cellH = mm(paper.row);
+    const gapPx = mm(metrics.gridGapMm);
+    const cellW = (contentW - gapPx * 6) / 7;
+    const cellH = mm(metrics.rowHeightMm);
+    const hasGap = metrics.gridGapMm > 0.05;
+    const compactLabel = config.size === 'A6' || config.size === 'MOBILE';
 
     for (let i = 0; i < 7; i++) {
-      const cx = marginPx + cellW * (i + 0.5);
+      const cellLeft = marginPx + i * (cellW + gapPx);
+      const wx = isCellLeft ? cellLeft + mm(1) : cellLeft + cellW / 2;
       ctx.fillStyle = weekHeaders[i].weekend ? config.accentColor : styleSpec.inkColor;
       ctx.font = `400 ${ptToPx(paper.fonts.weekEn)}px ${fontSpec.enFamily}`;
-      ctx.fillText(weekHeaders[i].en, cx, cursorY);
+      ctx.fillText(weekHeaders[i].en, wx, cursorY);
       ctx.font = `400 ${ptToPx(paper.fonts.weekZh)}px ${fontSpec.zhFamily}`;
-      ctx.fillText(weekHeaders[i].zh, cx, cursorY + mm(3.3 * paper.ratio));
+      ctx.fillText(weekHeaders[i].zh, wx, cursorY + mm(3.3 * paper.ratio));
     }
 
-    const gridTop = cursorY + mm(5.8 * paper.ratio);
-    if (styleSpec.gridCells) {
+    const gridTop = cursorY + mm(5.9 * paper.ratio);
+    if (metrics.useFullGrid && !hasGap) {
       ctx.strokeStyle = styleSpec.borderColor;
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -320,79 +395,171 @@ export async function renderCalendarPageToPngBlob(
     for (let idx = 0; idx < slots.length; idx++) {
       const col = idx % 7;
       const row = Math.floor(idx / 7);
-      const cellLeft = marginPx + col * cellW;
-      const cellTop = gridTop + row * cellH;
+      const cellLeft = marginPx + col * (cellW + gapPx);
+      const cellTop = gridTop + row * (cellH + gapPx);
       const cx = cellLeft + cellW / 2;
+      const textX = isCellLeft ? cellLeft + mm(1) : cx;
 
-      if (styleSpec.rowDivider && row > 0 && col === 0) {
+      if (metrics.useRowDividers && row > 0 && col === 0) {
         ctx.strokeStyle = styleSpec.borderColor;
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.moveTo(marginPx, cellTop);
-        ctx.lineTo(marginPx + contentW, cellTop);
+        ctx.moveTo(marginPx, cellTop - gapPx / 2);
+        ctx.lineTo(marginPx + contentW, cellTop - gapPx / 2);
         ctx.stroke();
       }
 
-      if (styleSpec.gridCells) {
+      if (metrics.useFullGrid) {
         ctx.strokeStyle = styleSpec.borderColor;
         ctx.lineWidth = 1;
-        if (col < 6) {
+        if (hasGap) {
+          drawRoundedRectPath(
+            ctx,
+            cellLeft,
+            cellTop,
+            cellW,
+            cellH,
+            mm(Math.min(styleSpec.photoRadiusMm, 1.5))
+          );
+          ctx.stroke();
+        } else {
+          if (col < 6) {
+            ctx.beginPath();
+            ctx.moveTo(cellLeft + cellW, cellTop);
+            ctx.lineTo(cellLeft + cellW, cellTop + cellH);
+            ctx.stroke();
+          }
           ctx.beginPath();
-          ctx.moveTo(cellLeft + cellW, cellTop);
+          ctx.moveTo(cellLeft, cellTop + cellH);
           ctx.lineTo(cellLeft + cellW, cellTop + cellH);
           ctx.stroke();
         }
-        ctx.beginPath();
-        ctx.moveTo(cellLeft, cellTop + cellH);
-        ctx.lineTo(cellLeft + cellW, cellTop + cellH);
-        ctx.stroke();
       }
 
       const entry = slots[idx];
       if (!entry) continue;
 
+      const customEvent = config.customEvents[`${month}-${entry.day}`];
       const isRed = entry.isWeekend || entry.isOffDay;
-      const numY = cellTop + mm(3.6 * paper.ratio);
+      const numColor =
+        customEvent && customEvent.highlightDayNumber
+          ? customEvent.color
+          : isRed
+            ? config.accentColor
+            : styleSpec.inkColor;
+      const numY = cellTop + mm(3.5 * paper.ratio);
 
-      if (styleSpec.holidayBubble && isRed) {
+      if (styleSpec.holidayBubble && (isRed || (customEvent && customEvent.highlightDayNumber))) {
         ctx.save();
-        ctx.fillStyle = config.accentColor;
+        ctx.fillStyle =
+          customEvent && customEvent.highlightDayNumber ? customEvent.color : config.accentColor;
         ctx.globalAlpha = 0.14;
         ctx.beginPath();
-        ctx.arc(cx, numY, mm(3.4 * paper.ratio), 0, Math.PI * 2);
+        ctx.arc(
+          isCellLeft ? textX + mm(2.8 * paper.ratio) : cx,
+          numY,
+          mm(3.4 * paper.ratio),
+          0,
+          Math.PI * 2
+        );
         ctx.fill();
         ctx.restore();
       }
 
-      ctx.fillStyle = isRed ? config.accentColor : styleSpec.inkColor;
+      ctx.textAlign = isCellLeft ? 'left' : 'center';
+      ctx.fillStyle = numColor;
       ctx.font = `${fontSpec.numWeight} ${ptToPx(paper.fonts.date)}px ${fontSpec.numFamily}`;
-      ctx.fillText(entry.displayText, cx, numY);
+      ctx.fillText(entry.displayText, textX, numY);
 
-      if (config.showLunar) {
-        ctx.fillStyle = styleSpec.mutedInkColor;
+      const showMoon = config.showMoonPhase && entry.moonPhase !== null;
+      const row2Y = cellTop + mm(7.6 * paper.ratio);
+
+      if (showMoon || config.showLunar) {
+        const moonRadius = mm(Math.max(0.7, 0.95 * paper.ratio));
+        const moonGap = mm(0.5);
         ctx.font = `400 ${ptToPx(paper.fonts.lunar)}px ${fontSpec.zhFamily}`;
-        ctx.fillText(entry.lunarText, cx, cellTop + mm(7.8 * paper.ratio));
+
+        if (showMoon && entry.moonPhase && config.showLunar) {
+          const textW = ctx.measureText(entry.lunarText).width;
+          const totalW = moonRadius * 2 + moonGap + textW;
+          const startX = isCellLeft ? textX : cx - totalW / 2;
+          drawMoonPhaseOnCanvas(
+            ctx,
+            entry.moonPhase,
+            startX + moonRadius,
+            row2Y,
+            moonRadius,
+            styleSpec.inkColor,
+            styleSpec.mutedInkColor,
+            styleSpec.paperBg,
+            styleSpec.isDarkPaper
+          );
+          ctx.textAlign = 'left';
+          ctx.fillStyle = styleSpec.mutedInkColor;
+          ctx.fillText(entry.lunarText, startX + moonRadius * 2 + moonGap, row2Y);
+        } else if (showMoon && entry.moonPhase) {
+          drawMoonPhaseOnCanvas(
+            ctx,
+            entry.moonPhase,
+            isCellLeft ? textX + moonRadius : cx,
+            row2Y,
+            moonRadius,
+            styleSpec.inkColor,
+            styleSpec.mutedInkColor,
+            styleSpec.paperBg,
+            styleSpec.isDarkPaper
+          );
+        } else if (config.showLunar) {
+          ctx.fillStyle = styleSpec.mutedInkColor;
+          ctx.fillText(entry.lunarText, textX, row2Y);
+        }
       }
 
-      const hText = config.size === 'A6' ? entry.holidayShort : entry.holidayFull;
-      if (hText) {
-        ctx.fillStyle = config.accentColor;
-        ctx.font = `${entry.isHolidayOfficial ? 700 : 400} ${ptToPx(paper.fonts.label)}px ${fontSpec.zhFamily}`;
-        ctx.fillText(hText, cx, cellTop + mm(10.3 * paper.ratio));
+      let builtInLabel = compactLabel ? entry.holidayShort : entry.holidayFull;
+      if (entry.isSolarTerm && !config.showSolarTerms) {
+        if (!entry.isHolidayOfficial) builtInLabel = '';
+        else if (month === 2 && entry.day === 4) builtInLabel = '小年夜';
+      }
+
+      const bottomLabelText = customEvent ? customEvent.title : builtInLabel;
+      const bottomLabelColor = customEvent ? customEvent.color : config.accentColor;
+      const bottomIsBold = customEvent ? true : entry.isHolidayOfficial;
+
+      if (bottomLabelText) {
+        ctx.textAlign = isCellLeft ? 'left' : 'center';
+        ctx.fillStyle = bottomLabelColor;
+        ctx.font = `${bottomIsBold ? 700 : 400} ${ptToPx(paper.fonts.label)}px ${fontSpec.zhFamily}`;
+        ctx.fillText(bottomLabelText, textX, cellTop + mm(10.1 * paper.ratio));
       }
     }
 
-    // Footer
     const footerBottom = canvas.height - marginPx;
-    if (config.signature) {
-      ctx.fillStyle = styleSpec.mutedInkColor;
-      ctx.font = `400 ${ptToPx(paper.fonts.credit)}px ${fontSpec.enFamily}`;
-      ctx.fillText(`© ${config.signature}`, canvas.width / 2, footerBottom - mm(1.5 * paper.ratio));
-    }
+    if (config.headerAlign === 'split') {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = styleSpec.inkColor;
+      ctx.font = `400 ${ptToPx(paper.fonts.season)}px ${fontSpec.zhFamily}`;
+      ctx.fillText(SEASON[month - 1], marginPx, footerBottom - mm(2.2 * paper.ratio));
 
-    ctx.fillStyle = styleSpec.inkColor;
-    ctx.font = `400 ${ptToPx(paper.fonts.season)}px ${fontSpec.zhFamily}`;
-    ctx.fillText(SEASON[month - 1], canvas.width / 2, footerBottom - mm(5.5 * paper.ratio));
+      if (config.signature) {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = styleSpec.mutedInkColor;
+        ctx.font = `400 ${ptToPx(paper.fonts.credit)}px ${fontSpec.enFamily}`;
+        ctx.fillText(`© ${config.signature}`, marginPx + contentW, footerBottom - mm(2.2 * paper.ratio));
+      }
+    } else {
+      const fx = config.headerAlign === 'left' ? marginPx : canvas.width / 2;
+      ctx.textAlign = config.headerAlign === 'left' ? 'left' : 'center';
+
+      if (config.signature) {
+        ctx.fillStyle = styleSpec.mutedInkColor;
+        ctx.font = `400 ${ptToPx(paper.fonts.credit)}px ${fontSpec.enFamily}`;
+        ctx.fillText(`© ${config.signature}`, fx, footerBottom - mm(1.5 * paper.ratio));
+      }
+
+      ctx.fillStyle = styleSpec.inkColor;
+      ctx.font = `400 ${ptToPx(paper.fonts.season)}px ${fontSpec.zhFamily}`;
+      ctx.fillText(SEASON[month - 1], fx, footerBottom - mm(5.5 * paper.ratio));
+    }
   }
 
   return new Promise<Blob>((resolve, reject) => {

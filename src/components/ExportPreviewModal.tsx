@@ -8,7 +8,7 @@ import {
   Share2,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CALENDAR_STYLES, FONT_PAIRINGS, PAPER_SIZES } from '../data/calendar2027';
 import type { CalendarConfig, PhotoSlot } from '../types/calendar';
 import { renderCalendarPageToPngBlob } from '../utils/canvasExport';
@@ -44,6 +44,8 @@ export function ExportPreviewModal({
   const [busyAction, setBusyAction] = useState<'png' | 'share' | null>(null);
   const [feedback, setFeedback] = useState<string>('');
   const [copiedLink, setCopiedLink] = useState(false);
+  const [previewScale, setPreviewScale] = useState<number>(0.6);
+  const previewContainerRef = useRef<HTMLDivElement>(null);
 
   const pageList = config.includeCover
     ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
@@ -81,14 +83,40 @@ export function ExportPreviewModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onClose, pageList]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const el = previewContainerRef.current;
+    if (!el) return;
+
+    const updateScale = () => {
+      const paper = PAPER_SIZES[config.size];
+      const mmToPx = 96 / 25.4;
+      const sheetW = paper.w * mmToPx;
+      const sheetH = paper.h * mmToPx;
+      const isDesktop = window.innerWidth >= 1024;
+      const maxW = Math.max(160, el.clientWidth - 28);
+      const maxH = isDesktop
+        ? Math.max(240, el.clientHeight - 16)
+        : Math.max(240, Math.min(440, window.innerHeight * 0.48));
+      const scale = Math.min(1.06, maxW / sheetW, maxH / sheetH);
+      setPreviewScale(Math.max(0.24, Number(scale.toFixed(3))));
+    };
+
+    updateScale();
+    const observer = new ResizeObserver(updateScale);
+    observer.observe(el);
+    window.addEventListener('resize', updateScale);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', updateScale);
+    };
+  }, [isOpen, config.size]);
+
   if (!isOpen) return null;
 
   const paper = PAPER_SIZES[config.size];
   const styleSpec = CALENDAR_STYLES[config.style];
   const fontSpec = FONT_PAIRINGS[config.font];
-
-  // Fit sheet cleanly inside modal preview stage
-  const previewScale = config.size === 'A4' ? 0.56 : config.size === 'A5' ? 0.78 : 1.05;
 
   const lowResMonths = photos
     .map((p, idx) =>
@@ -217,9 +245,9 @@ export function ExportPreviewModal({
         </div>
 
         {/* Main Body: Preview Stage + Right Summary */}
-        <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+        <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-y-auto overflow-x-hidden lg:overflow-hidden">
           {/* Preview Stage */}
-          <div className="flex-1 min-h-0 bg-[#0A0A0C] flex flex-col items-center justify-between p-4 overflow-auto">
+          <div className="flex-1 min-w-0 bg-[#0A0A0C] flex flex-col items-center justify-between p-4 overflow-x-hidden lg:overflow-hidden">
             <div className="flex items-center justify-between w-full max-w-lg mb-2">
               <button
                 type="button"
@@ -244,7 +272,10 @@ export function ExportPreviewModal({
               </button>
             </div>
 
-            <div className="flex-1 flex items-center justify-center py-2 overflow-auto max-w-full">
+            <div
+              ref={previewContainerRef}
+              className="w-full flex-1 flex items-center justify-center py-2 overflow-hidden"
+            >
               <CalendarSheet
                 pageIndex={pageIdx}
                 config={config}
@@ -258,15 +289,15 @@ export function ExportPreviewModal({
               />
             </div>
 
-            {/* Page Strip */}
-            <div className="w-full overflow-x-auto pt-2 pb-1">
-              <div className="flex items-center justify-start sm:justify-center gap-1.5 min-w-max mx-auto">
+            {/* Wrapped Page Strip (No Horizontal Scroll) */}
+            <div className="w-full pt-2 pb-1">
+              <div className="flex flex-wrap items-center justify-center gap-1 mx-auto">
                 {pageList.map((p) => (
                   <button
                     key={p}
                     type="button"
                     onClick={() => setPageIdx(p)}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                       pageIdx === p
                         ? 'bg-white text-zinc-950'
                         : 'bg-white/5 text-zinc-400 hover:text-zinc-200 hover:bg-white/10'
@@ -280,7 +311,7 @@ export function ExportPreviewModal({
           </div>
 
           {/* Action & Checklist Panel */}
-          <div className="w-full lg:w-80 border-t lg:border-t-0 lg:border-l border-white/10 p-4 flex flex-col justify-between gap-4 bg-[#141418]/90 overflow-y-auto">
+          <div className="w-full lg:w-80 shrink-0 border-t lg:border-t-0 lg:border-l border-white/10 p-4 flex flex-col justify-between gap-4 bg-[#141418]/90 lg:overflow-y-auto">
             <div className="space-y-4">
               <div className="space-y-1.5 text-xs">
                 <div className="text-zinc-300 font-medium">輸出規格摘要</div>
@@ -292,7 +323,7 @@ export function ExportPreviewModal({
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span>線圈裝訂邊</span>
+                    <span>{config.size === 'MOBILE' ? '頂部時鐘空間' : '線圈裝訂邊'}</span>
                     <span className="text-zinc-200">
                       {config.includeBinding ? `預留 ${paper.binding} mm` : '不預留'}
                     </span>
@@ -309,21 +340,23 @@ export function ExportPreviewModal({
               </div>
 
               <div className="border-t border-white/10 pt-3 space-y-1.5 text-xs">
-                <div className="text-zinc-300 font-medium">印前狀態</div>
+                <div className="text-zinc-300 font-medium">輸出前檢查</div>
                 {missingMonths.length > 0 ? (
                   <p className="text-amber-400 leading-relaxed">
-                    尚有 {missingMonths.join('、')} 月未上傳圖片（列印時該月圖片區將留白）。
+                    尚有 {missingMonths.join('、')} 月未上傳圖片（匯出時該月圖片區將留白）。
                   </p>
                 ) : (
                   <p className="text-zinc-400">12 個月份圖片皆已就緒。</p>
                 )}
                 {lowResMonths.length > 0 && (
                   <p className="text-amber-400 leading-relaxed">
-                    {lowResMonths.join('、')} 月解析度低於 {paper.minPx}px，實體印刷可能略微模糊。
+                    {lowResMonths.join('、')} 月解析度低於 {paper.minPx}px，放大輸出可能略微模糊。
                   </p>
                 )}
                 <p className="text-zinc-500 leading-relaxed">
-                  列印 PDF 建議：邊界設為「無」、勾選「背景圖形」、縮放 100%，並關閉頁首與頁尾。
+                  {config.size === 'MOBILE'
+                    ? '手機桌布為 9:19.5 高解析直幅比例 (1296×2808 px)，下載 PNG 後可直接設為鎖定或主畫面桌布。'
+                    : '列印 PDF 建議：邊界設為「無」、勾選「背景圖形」、縮放 100%，並關閉頁首與頁尾。'}
                 </p>
               </div>
             </div>
@@ -335,24 +368,49 @@ export function ExportPreviewModal({
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={onPrint}
-                className="w-full min-h-[44px] px-4 py-2.5 rounded-[12px] bg-white text-zinc-950 hover:bg-zinc-200 font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Printer className="w-4 h-4" />
-                <span>列印 / 存成 PDF</span>
-              </button>
+              {config.size === 'MOBILE' ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={handleDownloadPng}
+                    className="w-full min-h-[44px] px-4 py-2.5 rounded-[12px] bg-white text-zinc-950 hover:bg-zinc-200 font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>下載「{pageTitle}」手機桌布</span>
+                  </button>
 
-              <button
-                type="button"
-                disabled={busyAction !== null}
-                onClick={handleDownloadPng}
-                className="w-full min-h-[42px] px-4 py-2 rounded-[12px] bg-white/10 hover:bg-white/15 border border-white/15 text-white font-medium text-xs flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
-              >
-                <Download className="w-4 h-4" />
-                <span>下載「{pageTitle}」PNG 圖檔</span>
-              </button>
+                  <button
+                    type="button"
+                    onClick={onPrint}
+                    className="w-full min-h-[42px] px-4 py-2 rounded-[12px] bg-white/10 hover:bg-white/15 border border-white/15 text-white font-medium text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Printer className="w-4 h-4" />
+                    <span>列印 / 存成 PDF</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={onPrint}
+                    className="w-full min-h-[44px] px-4 py-2.5 rounded-[12px] bg-white text-zinc-950 hover:bg-zinc-200 font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Printer className="w-4 h-4" />
+                    <span>列印 / 存成 PDF</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={handleDownloadPng}
+                    className="w-full min-h-[42px] px-4 py-2 rounded-[12px] bg-white/10 hover:bg-white/15 border border-white/15 text-white font-medium text-xs flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>下載「{pageTitle}」PNG 圖檔</span>
+                  </button>
+                </>
+              )}
 
               <div className="grid grid-cols-2 gap-2">
                 <button

@@ -14,6 +14,8 @@
     font-family: "Plus Jakarta Sans", "Noto Sans TC", -apple-system, BlinkMacSystemFont, sans-serif;
     background-color: var(--ui-bg);
     color: #f4f4f6;
+    overflow-x: hidden;
+    max-width: 100%;
   }
 
   .tabular-nums {

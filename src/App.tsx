@@ -1,8 +1,10 @@
-import { ArrowLeft, ArrowRight, Crop, Eye, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Crop, Eye, SlidersHorizontal, ZoomIn, ZoomOut } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { CalendarSheet } from './components/CalendarSheet';
 import { ControlSidebar } from './components/ControlSidebar';
+import { DateEventModal } from './components/DateEventModal';
 import { ExportPreviewModal } from './components/ExportPreviewModal';
+import { LayoutGridControls } from './components/LayoutGridControls';
 import { PhotoCropModal } from './components/PhotoCropModal';
 import { TopBar } from './components/TopBar';
 import {
@@ -15,6 +17,7 @@ import {
 } from './data/calendar2027';
 import type {
   CalendarConfig,
+  CustomDateEvent,
   FontId,
   PhotoSlot,
   StyleId,
@@ -22,7 +25,13 @@ import type {
   WizardStep,
 } from './types/calendar';
 import { renderCalendarPageToPngBlob } from './utils/canvasExport';
-import { decodeConfigFromUrl, encodeConfigToShareUrl, processImageFile } from './utils/shareState';
+import {
+  decodeConfigFromUrl,
+  encodeConfigToShareUrl,
+  loadStoredCustomEvents,
+  processImageFile,
+  saveStoredCustomEvents,
+} from './utils/shareState';
 
 const MOBILE_NEXT_LABELS: Record<WizardStep, string> = {
   1: '下一步：匯入照片',
@@ -32,7 +41,14 @@ const MOBILE_NEXT_LABELS: Record<WizardStep, string> = {
 };
 
 export default function App() {
-  const [config, setConfig] = useState<CalendarConfig>(() => decodeConfigFromUrl() ?? DEFAULT_CONFIG);
+  const [config, setConfig] = useState<CalendarConfig>(() => {
+    const fromUrl = decodeConfigFromUrl();
+    if (fromUrl) return fromUrl;
+    return {
+      ...DEFAULT_CONFIG,
+      customEvents: loadStoredCustomEvents(),
+    };
+  });
   const [photos, setPhotos] = useState<PhotoSlot[]>(() => createSamplePhotos());
   const [currentStep, setCurrentStep] = useState<WizardStep>(1);
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
@@ -46,6 +62,13 @@ export default function App() {
   const [cropModalOpen, setCropModalOpen] = useState<boolean>(false);
   const [cropMonthIndex, setCropMonthIndex] = useState<number>(0);
   const [exportModalOpen, setExportModalOpen] = useState<boolean>(false);
+  const [layoutPanelOpen, setLayoutPanelOpen] = useState<boolean>(false);
+  const [showGuides, setShowGuides] = useState<boolean>(false);
+  const [dateModalOpen, setDateModalOpen] = useState<boolean>(false);
+  const [editingDate, setEditingDate] = useState<{ month: number; day: number }>({
+    month: 1,
+    day: 1,
+  });
 
   const bulkInputRef = useRef<HTMLInputElement>(null);
   const singleInputRef = useRef<HTMLInputElement>(null);
@@ -63,31 +86,53 @@ export default function App() {
   }, [toastMessage]);
 
   useEffect(() => {
+    saveStoredCustomEvents(config.customEvents);
+  }, [config.customEvents]);
+
+  useEffect(() => {
     const styleEl = document.getElementById('print-page-style');
     if (styleEl) {
-      styleEl.textContent = `@page { size: ${config.size} portrait; margin: 0; }`;
+      const paper = PAPER_SIZES[config.size];
+      styleEl.textContent =
+        config.size === 'MOBILE'
+          ? `@page { size: ${paper.w}mm ${paper.h}mm; margin: 0; }`
+          : `@page { size: ${config.size} portrait; margin: 0; }`;
     }
   }, [config.size]);
 
   useEffect(() => {
     if (userZoomed) return;
+    const el = stageRef.current;
+    if (!el) return;
+
     const fit = () => {
-      const el = stageRef.current;
-      if (!el) return;
       const paper = PAPER_SIZES[config.size];
       const mmPx = (paper.w * 96) / 25.4;
-      const available = el.clientWidth - 48;
+      const isMobileViewport = window.innerWidth < 640;
+      const horizontalPad = isMobileViewport ? 40 : 64;
+      const available = el.clientWidth - horizontalPad;
       if (available <= 0) return;
 
-      const targetCols = viewMode === 'grid' && available > 900 ? 2 : 1;
-      const perSheetAvail = targetCols === 2 ? (available - 28) / 2 : available;
-      const computed = Math.max(35, Math.min(100, Math.floor((perSheetAvail / mmPx) * 100)));
+      const targetCols =
+        viewMode === 'grid' && available > 900 ? (config.size === 'MOBILE' ? 3 : 2) : 1;
+      const perSheetAvail =
+        targetCols > 1 ? (available - 28 * (targetCols - 1)) / targetCols : available;
+      const maxAutoZoom = config.size === 'MOBILE' ? 120 : 100;
+      const computed = Math.max(
+        25,
+        Math.min(maxAutoZoom, Math.floor((perSheetAvail / mmPx) * 100))
+      );
       setZoomPercent(computed);
     };
 
     fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
     window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', fit);
+    };
   }, [config.size, viewMode, userZoomed]);
 
   useEffect(() => {
@@ -210,6 +255,34 @@ export default function App() {
     setCropModalOpen(true);
   };
 
+  const handleOpenDateEventModal = (month: number, day: number) => {
+    setActiveMonth(month - 1);
+    setEditingDate({ month, day });
+    setDateModalOpen(true);
+  };
+
+  const handleSaveCustomEvent = (event: CustomDateEvent) => {
+    const key = `${event.month}-${event.day}`;
+    setConfig((prev) => ({
+      ...prev,
+      customEvents: {
+        ...prev.customEvents,
+        [key]: event,
+      },
+    }));
+    showToast(`已儲存 ${event.month} 月 ${event.day} 日「${event.title}」`);
+  };
+
+  const handleDeleteCustomEvent = (month: number, day: number) => {
+    const key = `${month}-${day}`;
+    setConfig((prev) => {
+      const next = { ...prev.customEvents };
+      delete next[key];
+      return { ...prev, customEvents: next };
+    });
+    showToast(`已刪除 ${month} 月 ${day} 日標記`);
+  };
+
   const handleShareLink = async () => {
     try {
       const shareUrl = encodeConfigToShareUrl(config);
@@ -259,7 +332,7 @@ export default function App() {
     !config.includeCover && singlePageIndex === 0 ? 1 : singlePageIndex;
 
   return (
-    <div className="min-h-screen bg-[#0A0A0C] text-zinc-100 flex flex-col">
+    <div className="min-h-screen bg-[#0A0A0C] text-zinc-100 flex flex-col overflow-x-hidden">
       {/* Hidden File Inputs */}
       <input
         ref={bulkInputRef}
@@ -334,10 +407,12 @@ export default function App() {
           onPrint={() => void handlePrint()}
           onDownloadActivePng={() => void handleDownloadActivePng()}
           onShareLink={() => void handleShareLink()}
+          onOpenDateEventModal={handleOpenDateEventModal}
+          onDeleteCustomEvent={handleDeleteCustomEvent}
         />
 
         {/* Preview Stage */}
-        <main ref={stageRef} className="flex-1 min-w-0 flex flex-col print-only-container">
+        <main ref={stageRef} className="flex-1 min-w-0 flex flex-col overflow-x-hidden print-only-container">
           {/* Preview Toolbar */}
           <div className="no-print sticky top-14 z-20 px-4 sm:px-6 py-2.5 bg-[#0A0A0C]/80 backdrop-blur-md border-b border-white/[0.06] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
@@ -377,7 +452,27 @@ export default function App() {
               </span>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="relative flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setLayoutPanelOpen((prev) => !prev)}
+                className={`min-h-[34px] px-2.5 py-1 rounded-lg border text-xs flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
+                  layoutPanelOpen ||
+                  showGuides ||
+                  config.headerAlign !== 'center' ||
+                  config.cellAlign !== 'center' ||
+                  config.gridBorderStyle !== 'auto' ||
+                  config.gridGapMm > 0 ||
+                  config.rowHeightScale !== 1 ||
+                  config.sectionGapScale !== 1
+                    ? 'bg-white text-zinc-950 border-white font-medium'
+                    : 'bg-white/[0.05] hover:bg-white/[0.1] border-white/[0.08] text-zinc-200'
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>排版格線</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => handleOpenCropModal(activeMonth)}
@@ -426,13 +521,25 @@ export default function App() {
                   {zoomPercent}%
                 </span>
               </div>
+
+              {layoutPanelOpen && (
+                <div className="fixed sm:absolute left-4 right-4 sm:left-auto sm:right-0 top-28 sm:top-11 z-40">
+                  <LayoutGridControls
+                    config={config}
+                    showGuides={showGuides}
+                    onToggleGuides={() => setShowGuides((prev) => !prev)}
+                    onUpdateConfig={handleUpdateConfig}
+                    onClose={() => setLayoutPanelOpen(false)}
+                  />
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Horizontal Month Strip in Single Page Mode */}
+          {/* Wrapped Month Strip in Single Page Mode (No Horizontal Scroll) */}
           {viewMode === 'single' && (
-            <div className="no-print px-4 py-2.5 border-b border-white/[0.06] bg-[#0E0E12] overflow-x-auto">
-              <div className="flex items-center justify-start sm:justify-center gap-1.5 min-w-max mx-auto">
+            <div className="no-print px-4 py-2.5 border-b border-white/[0.06] bg-[#0E0E12]">
+              <div className="flex flex-wrap items-center justify-center gap-1.5 mx-auto">
                 {pageIndices.map((idx) => (
                   <button
                     key={idx}
@@ -441,7 +548,7 @@ export default function App() {
                       setSinglePageIndex(idx);
                       if (idx > 0) setActiveMonth(idx - 1);
                     }}
-                    className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                       effectiveSinglePage === idx
                         ? 'bg-white text-zinc-950'
                         : 'bg-white/[0.04] text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.08]'
@@ -455,7 +562,7 @@ export default function App() {
           )}
 
           {/* Sheets Canvas */}
-          <div className="flex-1 p-4 sm:p-7 pb-32 lg:pb-12 flex flex-wrap justify-center items-start gap-6 print:block print:p-0">
+          <div className="flex-1 w-full min-w-0 overflow-x-hidden px-4 py-5 sm:p-7 pb-32 lg:pb-12 flex flex-wrap justify-center items-start gap-6 print:block print:p-0">
             {pageIndices.map((pageIdx) => {
               const hiddenInSingleMode =
                 viewMode === 'single' && effectiveSinglePage !== pageIdx;
@@ -471,6 +578,7 @@ export default function App() {
                     photos={photos}
                     zoomScale={zoomPercent / 100}
                     activeMonth={activeMonth}
+                    showGuides={showGuides}
                     onSelectMonth={(m) => {
                       setActiveMonth(m);
                       setSinglePageIndex(m + 1);
@@ -478,6 +586,7 @@ export default function App() {
                     onUpdatePhotoFocus={handleUpdatePhotoFocus}
                     onOpenCropModal={handleOpenCropModal}
                     onTriggerUploadMonth={handleTriggerSingleUpload}
+                    onEditDate={handleOpenDateEventModal}
                   />
                 </div>
               );
@@ -561,6 +670,17 @@ export default function App() {
         onUpdatePhotoFocus={handleUpdatePhotoFocus}
         onOpenCropModal={handleOpenCropModal}
         onTriggerUploadMonth={handleTriggerSingleUpload}
+      />
+
+      {/* Custom Holiday, Anniversary & Memo Editor Modal */}
+      <DateEventModal
+        isOpen={dateModalOpen}
+        initialMonth={editingDate.month}
+        initialDay={editingDate.day}
+        existingEvents={config.customEvents}
+        onClose={() => setDateModalOpen(false)}
+        onSaveEvent={handleSaveCustomEvent}
+        onDeleteEvent={handleDeleteCustomEvent}
       />
     </div>
   );

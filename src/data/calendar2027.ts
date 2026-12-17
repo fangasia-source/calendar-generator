@@ -4,6 +4,8 @@ import type {
   DaySlot,
   FontId,
   FontPairingSpec,
+  MonthAliasPresetId,
+  MoonPhaseKind,
   PaperSizeId,
   PaperSpec,
   PhotoSlot,
@@ -56,7 +58,7 @@ export const MONTH_ZH = [
   '拾貳月',
 ] as const;
 
-export const MONTH_ZHI = ['丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥', '子'] as const;
+export const MONTH_ZHI = ['寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥', '子', '丑'] as const;
 
 export const MONTH_EN = [
   'January',
@@ -73,7 +75,128 @@ export const MONTH_EN = [
   'December',
 ] as const;
 
-export const SEASON = ['冬', '春', '春', '春', '夏', '夏', '夏', '秋', '秋', '秋', '冬', '冬'] as const;
+export const SEASON = ['春', '春', '春', '夏', '夏', '夏', '秋', '秋', '秋', '冬', '冬', '冬'] as const;
+
+export const MONTH_ALIAS_PRESETS: Record<
+  Exclude<MonthAliasPresetId, 'custom'>,
+  { label: string; sample: string; values: readonly string[] }
+> = {
+  floral: {
+    label: '常見花月雅稱',
+    sample: '端月 · 杏月 · 桃月…',
+    values: ['端月', '杏月', '桃月', '槐月', '蒲月', '荷月', '瓜月', '桂月', '菊月', '良月', '葭月', '臘月'],
+  },
+  zhi: {
+    label: '十二地支（月建）',
+    sample: '寅月 · 卯月 · 辰月…',
+    values: ['寅月', '卯月', '辰月', '巳月', '午月', '未月', '申月', '酉月', '戌月', '亥月', '子月', '丑月'],
+  },
+  zhiShort: {
+    label: '地支單字',
+    sample: '寅 · 卯 · 辰…',
+    values: ['寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥', '子', '丑'],
+  },
+  lulu: {
+    label: '十二律呂',
+    sample: '太簇 · 夾鍾 · 姑洗…',
+    values: ['太簇', '夾鍾', '姑洗', '仲呂', '蕤賓', '林鍾', '夷則', '南呂', '無射', '應鍾', '黃鍾', '大呂'],
+  },
+  season: {
+    label: '季節別稱（孟仲季）',
+    sample: '孟春 · 仲春 · 季春…',
+    values: ['孟春', '仲春', '季春', '孟夏', '仲夏', '季夏', '孟秋', '仲秋', '季秋', '孟冬', '仲冬', '季冬'],
+  },
+  poetic: {
+    label: '物候節令精選',
+    sample: '新正 · 花朝 · 清和…',
+    values: ['新正', '花朝', '暮春', '清和', '端陽', '伏月', '巧月', '仲秋', '授衣', '小陽春', '冬月', '歲杪'],
+  },
+  none: {
+    label: '不顯示副稱',
+    sample: '僅顯示壹月 · January',
+    values: ['', '', '', '', '', '', '', '', '', '', '', ''],
+  },
+};
+
+export const MONTH_ALIAS_OPTIONS: readonly {
+  monthLabel: string;
+  floral: readonly string[];
+  branchAndPitch: readonly string[];
+  seasonal: readonly string[];
+}[] = [
+  {
+    monthLabel: '正月（一月）',
+    floral: ['端月', '元月', '陬月', '嘉月', '新正', '王正'],
+    branchAndPitch: ['寅月', '寅', '太簇'],
+    seasonal: ['孟春', '開歲', '初春'],
+  },
+  {
+    monthLabel: '二月',
+    floral: ['杏月', '花朝', '令月', '麗月', '如月', '仲陽'],
+    branchAndPitch: ['卯月', '卯', '夾鍾'],
+    seasonal: ['仲春', '芳春'],
+  },
+  {
+    monthLabel: '三月',
+    floral: ['桃月', '桐月', '寎月', '蠶月', '暮春', '上巳'],
+    branchAndPitch: ['辰月', '辰', '姑洗'],
+    seasonal: ['季春', '晚春'],
+  },
+  {
+    monthLabel: '四月',
+    floral: ['槐月', '梅月', '余月', '清和', '麥秋', '正陽'],
+    branchAndPitch: ['巳月', '巳', '仲呂'],
+    seasonal: ['孟夏', '初夏'],
+  },
+  {
+    monthLabel: '五月',
+    floral: ['蒲月', '榴月', '皋月', '端陽', '鬱蒸', '鳴蜩'],
+    branchAndPitch: ['午月', '午', '蕤賓'],
+    seasonal: ['仲夏', '中夏'],
+  },
+  {
+    monthLabel: '六月',
+    floral: ['荷月', '荔月', '且月', '伏月', '季暑', '精陽'],
+    branchAndPitch: ['未月', '未', '林鍾'],
+    seasonal: ['季夏', '晚夏'],
+  },
+  {
+    monthLabel: '七月',
+    floral: ['瓜月', '蘭月', '相月', '巧月', '新秋', '桐秋'],
+    branchAndPitch: ['申月', '申', '夷則'],
+    seasonal: ['孟秋', '初秋'],
+  },
+  {
+    monthLabel: '八月',
+    floral: ['桂月', '壯月', '仲商', '竹小春', '獲月'],
+    branchAndPitch: ['酉月', '酉', '南呂'],
+    seasonal: ['仲秋', '中秋'],
+  },
+  {
+    monthLabel: '九月',
+    floral: ['菊月', '玄月', '授衣', '朽月', '霜序', '剝月'],
+    branchAndPitch: ['戌月', '戌', '無射'],
+    seasonal: ['季秋', '暮秋', '晚秋'],
+  },
+  {
+    monthLabel: '十月',
+    floral: ['良月', '陽月', '吉月', '小陽春', '坤月', '開冬'],
+    branchAndPitch: ['亥月', '亥', '應鍾'],
+    seasonal: ['孟冬', '初冬'],
+  },
+  {
+    monthLabel: '十一月',
+    floral: ['葭月', '辜月', '暢月', '冬月', '復月', '一陽'],
+    branchAndPitch: ['子月', '子', '黃鍾'],
+    seasonal: ['仲冬', '中冬'],
+  },
+  {
+    monthLabel: '十二月',
+    floral: ['臘月', '涂月', '嘉平', '冰月', '臨月', '除月'],
+    branchAndPitch: ['丑月', '丑', '大呂'],
+    seasonal: ['季冬', '暮冬', '歲杪'],
+  },
+];
 
 export const DEFAULT_BLESSINGS: string[] = [
   '元旦迎新',
@@ -186,6 +309,43 @@ const HOLIDAY_MAP = new Map<string, HolidayEntry>(
   HOLIDAY_LABELS.map((entry) => [`${entry[0]}-${entry[1]}`, entry])
 );
 
+const SOLAR_TERM_KEYS = new Set<string>([
+  '1-5',
+  '1-20',
+  '2-4',
+  '2-19',
+  '3-6',
+  '3-21',
+  '4-5',
+  '4-20',
+  '5-6',
+  '5-21',
+  '6-6',
+  '6-21',
+  '7-7',
+  '7-23',
+  '8-23',
+  '9-8',
+  '9-23',
+  '10-8',
+  '10-23',
+  '11-7',
+  '11-22',
+  '12-7',
+  '12-22',
+]);
+
+export const EVENT_COLOR_PRESETS: readonly { name: string; hex: string }[] = [
+  { name: '玫瑰紅', hex: '#E11D48' },
+  { name: '珊瑚橘', hex: '#EA580C' },
+  { name: '暖琥珀', hex: '#D97706' },
+  { name: '翡翠綠', hex: '#059669' },
+  { name: '湖水青', hex: '#0D9488' },
+  { name: '靛藍', hex: '#2563EB' },
+  { name: '紫羅蘭', hex: '#7C3AED' },
+  { name: '墨灰', hex: '#3F3F46' },
+];
+
 export const PAPER_SIZES: Record<PaperSizeId, PaperSpec> = {
   A4: {
     id: 'A4',
@@ -263,6 +423,32 @@ export const PAPER_SIZES: Record<PaperSizeId, PaperSpec> = {
       label: 5,
       season: 6,
       credit: 5,
+    },
+  },
+  MOBILE: {
+    id: 'MOBILE',
+    label: '手機桌面',
+    dimensionsText: '1296 × 2808 px',
+    w: 72,
+    h: 156,
+    margin: 5.5,
+    binding: 28,
+    photo: 46,
+    row: 7.2,
+    ratio: 0.62,
+    minPx: 1000,
+    fonts: {
+      year: 4.5,
+      bless: 5,
+      month: 11.5,
+      english: 10.5,
+      weekEn: 5,
+      weekZh: 4.5,
+      date: 8.2,
+      lunar: 4,
+      label: 4,
+      season: 5,
+      credit: 4.5,
     },
   },
 };
@@ -562,14 +748,33 @@ export const DEFAULT_CONFIG: CalendarConfig = {
   accentColor: '#C8235A',
   colorCustomized: false,
   blessings: [...DEFAULT_BLESSINGS],
+  monthAliasPreset: 'floral',
+  monthAliases: [...MONTH_ALIAS_PRESETS.floral.values],
   signature: 'My 2027 Calendar',
   includeCover: true,
   coverTitle: '丁未羊年',
   includeBinding: true,
   weekStart: 'sunday',
   showLunar: true,
+  showSolarTerms: true,
+  showMoonPhase: false,
   showBlessing: true,
+  headerAlign: 'center',
+  cellAlign: 'center',
+  gridBorderStyle: 'auto',
+  gridGapMm: 0,
+  rowHeightScale: 1,
+  sectionGapScale: 1,
+  customEvents: {},
 };
+
+function getMoonPhaseFromLunar(lunarText: string): MoonPhaseKind | null {
+  if (lunarText.endsWith('初一')) return 'new';
+  if (lunarText === '初八') return 'first-quarter';
+  if (lunarText === '十五') return 'full';
+  if (lunarText === '廿三') return 'last-quarter';
+  return null;
+}
 
 export function makeMonthSlots(month: number, weekStart: WeekStart): (DaySlot | null)[] {
   const slots: (DaySlot | null)[] = Array(35).fill(null);
@@ -594,6 +799,7 @@ export function makeMonthSlots(month: number, weekStart: WeekStart): (DaySlot | 
     const key = `${month}-${d}`;
     const label = HOLIDAY_MAP.get(key);
     const isOffDay = OFF_DAYS.has(key);
+    const lunarText = lunarArr[d - 1] ?? '';
 
     slots[index] = {
       day: d,
@@ -602,10 +808,12 @@ export function makeMonthSlots(month: number, weekStart: WeekStart): (DaySlot | 
       isSaturday,
       isWeekend,
       isOffDay,
-      lunarText: lunarArr[d - 1] ?? '',
+      lunarText,
       holidayFull: label ? label[2] : '',
       holidayShort: label ? label[3] : '',
       isHolidayOfficial: label ? label[4] : false,
+      isSolarTerm: SOLAR_TERM_KEYS.has(key),
+      moonPhase: getMoonPhaseFromLunar(lunarText),
     };
   }
 

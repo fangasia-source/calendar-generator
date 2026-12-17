@@ -1,4 +1,4 @@
-export type PaperSizeId = 'A4' | 'A5' | 'A6';
+export type PaperSizeId = 'A4' | 'A5' | 'A6' | 'MOBILE';
 
 export type StyleId =
   | 'classic'
@@ -94,6 +94,19 @@ export interface FontPairingSpec {
   sampleEn: string;
 }
 
+export type MoonPhaseKind = 'new' | 'first-quarter' | 'full' | 'last-quarter';
+
+export type EventCategory = 'holiday' | 'anniversary' | 'memo';
+
+export interface CustomDateEvent {
+  month: number;
+  day: number;
+  title: string;
+  category: EventCategory;
+  color: string;
+  highlightDayNumber: boolean;
+}
+
 export interface DaySlot {
   day: number;
   displayText: string;
@@ -105,7 +118,22 @@ export interface DaySlot {
   holidayFull: string;
   holidayShort: string;
   isHolidayOfficial: boolean;
+  isSolarTerm: boolean;
+  moonPhase: MoonPhaseKind | null;
 }
+
+export type HeaderAlign = 'center' | 'left' | 'split';
+export type CellAlign = 'center' | 'left';
+export type GridBorderStyle = 'auto' | 'none' | 'rows' | 'full';
+export type MonthAliasPresetId =
+  | 'floral'
+  | 'zhi'
+  | 'zhiShort'
+  | 'lulu'
+  | 'season'
+  | 'poetic'
+  | 'none'
+  | 'custom';
 
 export interface CalendarConfig {
   size: PaperSizeId;
@@ -114,13 +142,24 @@ export interface CalendarConfig {
   accentColor: string;
   colorCustomized: boolean;
   blessings: string[];
+  monthAliasPreset: MonthAliasPresetId;
+  monthAliases: string[];
   signature: string;
   includeCover: boolean;
   coverTitle: string;
   includeBinding: boolean;
   weekStart: WeekStart;
   showLunar: boolean;
+  showSolarTerms: boolean;
+  showMoonPhase: boolean;
   showBlessing: boolean;
+  headerAlign: HeaderAlign;
+  cellAlign: CellAlign;
+  gridBorderStyle: GridBorderStyle;
+  gridGapMm: number;
+  rowHeightScale: number;
+  sectionGapScale: number;
+  customEvents: Record<string, CustomDateEvent>;
 }
 
 export type WizardStep = 1 | 2 | 3 | 4;
