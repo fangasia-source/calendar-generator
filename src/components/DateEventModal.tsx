@@ -253,7 +253,7 @@ export function DateEventModal({
                 <span>{errorMsg}</span>
               </p>
             )}
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
               {QUICK_TITLES[category].map((sample) => (
                 <button
                   key={sample}
@@ -262,7 +262,7 @@ export function DateEventModal({
                     setTitle(sample);
                     setErrorMsg('');
                   }}
-                  className="px-2.5 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.12] border border-[var(--ui-border)] text-[11px] text-zinc-300 cursor-pointer"
+                  className="px-2.5 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.12] border border-[var(--ui-border)] text-[11px] text-zinc-300 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   {sample}
                 </button>
@@ -336,7 +336,7 @@ export function DateEventModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 border-t border-[var(--ui-border)] flex items-center justify-between gap-2 bg-[#141418]">
+        <div className="px-4 pt-3 pb-[calc(14px+env(safe-area-inset-bottom))] border-t border-[var(--ui-border)] flex items-center justify-between gap-2 bg-[#141418]">
           {hasExisting ? (
             <button
               type="button"

@@ -9,9 +9,10 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { CALENDAR_STYLES, PAPER_SIZES } from '../data/calendar2027';
-import type { PaperSizeId, PhotoSlot, StyleId } from '../types/calendar';
+import { CALENDAR_STYLES, DEFAULT_CONFIG, PAPER_SIZES } from '../data/calendar2027';
+import type { Orientation, PaperSizeId, PhotoSlot, StyleId } from '../types/calendar';
 import { computeCropLayout, getNextRotation } from '../utils/cropMath';
+import { computeSheetMetrics } from '../utils/sheetLayout';
 import { CapsulePageStrip } from './CapsulePageStrip';
 import { CroppedImage } from './CroppedImage';
 
@@ -20,6 +21,7 @@ interface PhotoCropModalProps {
   monthIndex: number; // 0..11
   photos: PhotoSlot[];
   paperSize: PaperSizeId;
+  orientation: Orientation;
   styleId: StyleId;
   onClose: () => void;
   onChangeMonth: (monthIndex: number) => void;
@@ -32,6 +34,7 @@ export function PhotoCropModal({
   monthIndex,
   photos,
   paperSize,
+  orientation,
   styleId,
   onClose,
   onChangeMonth,
@@ -67,7 +70,15 @@ export function PhotoCropModal({
   const photo = photos[monthIndex];
   const paper = PAPER_SIZES[paperSize];
   const styleSpec = CALENDAR_STYLES[styleId];
-  const frameAspect = (paper.w - paper.margin * 2) / paper.photo;
+  const metrics = computeSheetMetrics({
+    ...DEFAULT_CONFIG,
+    size: paperSize,
+    orientation,
+    style: styleId,
+  });
+  const innerPhotoW = Math.max(10, metrics.photoWidthMm - styleSpec.photoFramePaddingMm * 2);
+  const innerPhotoH = Math.max(10, metrics.photoHeightMm - styleSpec.photoFramePaddingMm * 2);
+  const frameAspect = innerPhotoW / innerPhotoH;
 
   const isLowRes =
     Boolean(photo.url) && !photo.isSample && Math.min(photo.w, photo.h) < paper.minPx;
@@ -148,9 +159,9 @@ export function PhotoCropModal({
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
           <div className="whitespace-nowrap">
-            <span className="text-sm font-semibold text-white">{monthIndex + 1} 月照片裁切</span>
-            <span className="text-xs text-zinc-400 ml-2">
-              {paper.id} · {photo.zoom.toFixed(2)}×
+            <span className="text-sm font-semibold text-white">{monthIndex + 1} 月裁切</span>
+            <span className="text-xs text-zinc-400 ml-2 tabular-nums">
+              {paper.id} {orientation === 'landscape' ? '橫式' : '直式'} · {photo.zoom.toFixed(2)}×
             </span>
           </div>
 

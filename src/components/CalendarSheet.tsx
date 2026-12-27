@@ -5,7 +5,6 @@ import {
   FONT_PAIRINGS,
   MONTH_EN,
   MONTH_ZH,
-  PAPER_SIZES,
   SEASON,
   makeMonthSlots,
 } from '../data/calendar2027';
@@ -44,15 +43,18 @@ export const CalendarSheet = memo(function CalendarSheet({
   onTriggerUploadMonth,
   onEditDate,
 }: CalendarSheetProps) {
-  const paper = PAPER_SIZES[config.size];
   const styleSpec = CALENDAR_STYLES[config.style];
   const fontSpec = FONT_PAIRINGS[config.font];
   const metrics = useMemo(() => computeSheetMetrics(config), [config]);
 
+  const isLandscape = metrics.orientation === 'landscape';
+  const r = metrics.scaleRatio;
+  const f = metrics.fonts;
+
   const sheetCssVars = {
-    '--cal-w': `${paper.w}mm`,
-    '--cal-h': `${paper.h}mm`,
-    '--cal-margin': `${paper.margin}mm`,
+    '--cal-w': `${metrics.sheetW}mm`,
+    '--cal-h': `${metrics.sheetH}mm`,
+    '--cal-margin': `${metrics.marginMm}mm`,
     '--cal-binding': `${metrics.bindingMm}mm`,
     '--cal-paper': styleSpec.paperBg,
     '--cal-ink': styleSpec.inkColor,
@@ -66,24 +68,26 @@ export const CalendarSheet = memo(function CalendarSheet({
   } as React.CSSProperties;
 
   if (pageIndex === 0) {
-    const contentWpx = (paper.w - paper.margin * 2) * MM_TO_PX;
+    const contentWpx = metrics.contentWidthMm * MM_TO_PX;
     const contentHpx = metrics.contentHeightMm * MM_TO_PX;
-    const tileWpx = contentWpx / 3;
-    const tileHpx = (contentHpx * 0.52) / 4;
     const isLeftCover = config.headerAlign === 'left';
+    const gridGapMm = Math.max(1.2, 2 * r + metrics.gridGapMm * 0.45);
+    const tileWpx = isLandscape ? (contentWpx * 0.58) / 4 : contentWpx / 3;
+    const tileHpx = isLandscape ? contentHpx / 3 : (contentHpx * 0.52) / 4;
 
     return (
       <div className="calendar-sheet-wrap" style={sheetCssVars}>
         <section
           aria-label="2027 封面頁"
-          className="calendar-sheet flex flex-col"
+          className={`calendar-sheet flex ${isLandscape ? 'flex-row items-stretch' : 'flex-col'}`}
           style={{
             border: styleSpec.doubleFrame ? `1pt solid ${styleSpec.borderColor}` : undefined,
+            gap: isLandscape ? `${metrics.columnGapMm}mm` : undefined,
           }}
         >
           {showGuides && (
             <PreviewGuides
-              marginMm={paper.margin}
+              marginMm={metrics.marginMm}
               bindingMm={metrics.bindingMm}
               accentColor={config.accentColor}
               isMobile={config.size === 'MOBILE'}
@@ -91,10 +95,13 @@ export const CalendarSheet = memo(function CalendarSheet({
           )}
 
           <div
-            className="grid grid-cols-3 grid-rows-4 shrink-0"
+            className={`grid shrink-0 ${
+              isLandscape ? 'grid-cols-4 grid-rows-3 h-full' : 'grid-cols-3 grid-rows-4'
+            }`}
             style={{
-              gap: `${Math.max(1.2, 2 * paper.ratio + metrics.gridGapMm * 0.5)}mm`,
-              height: '52%',
+              gap: `${gridGapMm}mm`,
+              width: isLandscape ? '58%' : undefined,
+              height: isLandscape ? '100%' : '52%',
             }}
           >
             {photos.map((photo, idx) => (
@@ -126,7 +133,7 @@ export const CalendarSheet = memo(function CalendarSheet({
           </div>
 
           <div
-            className={`flex-1 flex flex-col justify-center min-h-0 ${
+            className={`flex-1 flex flex-col justify-center min-h-0 min-w-0 ${
               isLeftCover ? 'items-start text-left' : 'items-center text-center'
             }`}
           >
@@ -135,11 +142,11 @@ export const CalendarSheet = memo(function CalendarSheet({
                 className="m-0 break-words"
                 style={{
                   fontFamily: fontSpec.zhFamily,
-                  fontSize: `${17 * paper.ratio}pt`,
-                  lineHeight: 1.55,
+                  fontSize: `${(isLandscape ? 14 : 17) * r}pt`,
+                  lineHeight: 1.5,
                   fontWeight: fontSpec.zhWeight,
                   color: styleSpec.inkColor,
-                  marginBottom: `${3 * paper.ratio}mm`,
+                  marginBottom: `${(isLandscape ? 2.5 : 3) * r}mm`,
                 }}
               >
                 {config.coverTitle}
@@ -149,8 +156,8 @@ export const CalendarSheet = memo(function CalendarSheet({
               className="tabular-nums"
               style={{
                 fontFamily: fontSpec.numFamily,
-                fontSize: `${68 * paper.ratio}pt`,
-                lineHeight: 1.08,
+                fontSize: `${(isLandscape ? 54 : 68) * r}pt`,
+                lineHeight: 1.06,
                 fontWeight: fontSpec.numWeight,
                 color: config.accentColor,
                 letterSpacing: '-0.02em',
@@ -162,9 +169,9 @@ export const CalendarSheet = memo(function CalendarSheet({
               <div
                 style={{
                   fontFamily: fontSpec.enFamily,
-                  fontSize: `${paper.fonts.credit}pt`,
+                  fontSize: `${f.credit}pt`,
                   color: styleSpec.mutedInkColor,
-                  marginTop: `${6 * paper.ratio}mm`,
+                  marginTop: `${(isLandscape ? 4.5 : 6) * r}mm`,
                   letterSpacing: '0.06em',
                 }}
               >
@@ -327,10 +334,12 @@ function MonthSheet({
   onTriggerUpload,
   onEditDate,
 }: MonthSheetProps) {
-  const paper = PAPER_SIZES[config.size];
   const styleSpec = CALENDAR_STYLES[config.style];
   const fontSpec = FONT_PAIRINGS[config.font];
-  const metrics = computeSheetMetrics(config);
+  const metrics = useMemo(() => computeSheetMetrics(config), [config]);
+  const isLandscape = metrics.orientation === 'landscape';
+  const r = metrics.scaleRatio;
+  const f = metrics.fonts;
 
   const photoRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -357,7 +366,7 @@ function MonthSheet({
 
   const blessingChars = Array.from(config.blessings[month - 1] ?? '');
 
-  const photoWidthPx = (paper.w - paper.margin * 2 - styleSpec.photoFramePaddingMm * 2) * MM_TO_PX;
+  const photoWidthPx = (metrics.photoWidthMm - styleSpec.photoFramePaddingMm * 2) * MM_TO_PX;
   const photoHeightPx = (metrics.photoHeightMm - styleSpec.photoFramePaddingMm * 2) * MM_TO_PX;
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -410,6 +419,109 @@ function MonthSheet({
   const hasGap = metrics.gridGapMm > 0.05;
   const compactLabel = config.size === 'A6' || config.size === 'MOBILE';
 
+  const yearLineEl = (
+    <div
+      className={`shrink-0 flex items-center ${
+        config.headerAlign === 'left'
+          ? 'justify-start'
+          : config.headerAlign === 'split'
+            ? 'justify-between'
+            : 'justify-center'
+      }`}
+      style={{
+        height: `${metrics.yearLineMm}mm`,
+        fontFamily: fontSpec.enFamily,
+        fontSize: `${f.year}pt`,
+        letterSpacing: '0.18em',
+        color: styleSpec.mutedInkColor,
+      }}
+    >
+      {config.headerAlign === 'split' ? (
+        <>
+          <span>2027</span>
+          <span>丁未羊年</span>
+        </>
+      ) : (
+        <span>2027 · 丁未羊</span>
+      )}
+    </div>
+  );
+
+  const photoFrameEl = (
+    <div
+      ref={photoRef}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
+      className={`relative shrink-0 overflow-hidden group ${
+        photo.url ? (dragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-pointer'
+      }`}
+      style={{
+        width: isLandscape ? `${metrics.photoWidthMm}mm` : '100%',
+        height: isLandscape ? '100%' : `${metrics.photoHeightMm}mm`,
+        marginTop: isLandscape ? 0 : `${metrics.photoMarginTopMm}mm`,
+        borderRadius: `${styleSpec.photoRadiusMm}mm`,
+        padding: styleSpec.photoFramePaddingMm > 0 ? `${styleSpec.photoFramePaddingMm}mm` : undefined,
+        backgroundColor:
+          styleSpec.photoFramePaddingMm > 0
+            ? '#FFFFFF'
+            : styleSpec.isDarkPaper
+              ? '#23232A'
+              : '#EEEEEC',
+        border:
+          styleSpec.photoFramePaddingMm > 0
+            ? `0.35pt solid ${styleSpec.borderColor}`
+            : undefined,
+      }}
+    >
+      <div
+        className="w-full h-full overflow-hidden relative"
+        style={{
+          borderRadius:
+            styleSpec.photoFramePaddingMm > 0 ? '0px' : `${styleSpec.photoRadiusMm}mm`,
+        }}
+      >
+        <CroppedImage
+          photo={photo}
+          alt={`點擊上傳 ${month} 月圖片`}
+          fallbackWidthPx={photoWidthPx}
+          fallbackHeightPx={photoHeightPx}
+        />
+      </div>
+
+      <div
+        className="no-print absolute bottom-2 right-2 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-150"
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        {photo.url && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenCropModal();
+            }}
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-zinc-950/80 backdrop-blur-md text-white text-[11px] font-medium border border-white/15 hover:bg-zinc-900 shadow-lg cursor-pointer"
+          >
+            <Crop className="w-3 h-3" />
+            <span>裁切縮放</span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onTriggerUpload();
+          }}
+          className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-zinc-950/80 backdrop-blur-md text-white text-[11px] font-medium border border-white/15 hover:bg-zinc-900 shadow-lg cursor-pointer"
+        >
+          <Upload className="w-3 h-3" />
+          <span>更換</span>
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <div className="calendar-sheet-wrap" style={sheetCssVars}>
       <section
@@ -423,7 +535,7 @@ function MonthSheet({
       >
         {showGuides && (
           <PreviewGuides
-            marginMm={paper.margin}
+            marginMm={metrics.marginMm}
             bindingMm={metrics.bindingMm}
             accentColor={config.accentColor}
             isMobile={config.size === 'MOBILE'}
@@ -431,111 +543,18 @@ function MonthSheet({
         )}
 
         <div
-          className="h-full flex flex-col"
+          className={`h-full flex ${isLandscape ? 'flex-row items-stretch' : 'flex-col'}`}
           style={{
             border: styleSpec.doubleFrame ? `0.5pt solid ${styleSpec.borderColor}` : undefined,
-            padding: styleSpec.doubleFrame ? `${2.2 * paper.ratio}mm` : undefined,
+            padding: styleSpec.doubleFrame ? `${2.2 * r}mm` : undefined,
+            gap: isLandscape ? `${metrics.columnGapMm}mm` : undefined,
           }}
         >
-          {/* Top Year & Zodiac Line */}
-          <div
-            className={`shrink-0 flex items-center ${
-              config.headerAlign === 'left'
-                ? 'justify-start'
-                : config.headerAlign === 'split'
-                  ? 'justify-between'
-                  : 'justify-center'
-            }`}
-            style={{
-              height: `${metrics.yearLineMm}mm`,
-              fontFamily: fontSpec.enFamily,
-              fontSize: `${paper.fonts.year}pt`,
-              letterSpacing: '0.18em',
-              color: styleSpec.mutedInkColor,
-            }}
-          >
-            {config.headerAlign === 'split' ? (
-              <>
-                <span>2027</span>
-                <span>丁未羊年</span>
-              </>
-            ) : (
-              <span>2027 · 丁未羊</span>
-            )}
-          </div>
+          {!isLandscape && yearLineEl}
+          {photoFrameEl}
 
-          {/* Photo Frame */}
-          <div
-            ref={photoRef}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerCancel={handlePointerUp}
-            className={`relative w-full shrink-0 overflow-hidden group ${
-              photo.url ? (dragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-pointer'
-            }`}
-            style={{
-              height: `${metrics.photoHeightMm}mm`,
-              marginTop: `${metrics.photoMarginTopMm}mm`,
-              borderRadius: `${styleSpec.photoRadiusMm}mm`,
-              padding: styleSpec.photoFramePaddingMm > 0 ? `${styleSpec.photoFramePaddingMm}mm` : undefined,
-              backgroundColor:
-                styleSpec.photoFramePaddingMm > 0
-                  ? '#FFFFFF'
-                  : styleSpec.isDarkPaper
-                    ? '#23232A'
-                    : '#EEEEEC',
-              border:
-                styleSpec.photoFramePaddingMm > 0
-                  ? `0.35pt solid ${styleSpec.borderColor}`
-                  : undefined,
-            }}
-          >
-            <div
-              className="w-full h-full overflow-hidden relative"
-              style={{
-                borderRadius:
-                  styleSpec.photoFramePaddingMm > 0 ? '0px' : `${styleSpec.photoRadiusMm}mm`,
-              }}
-            >
-              <CroppedImage
-                photo={photo}
-                alt={`點擊上傳 ${month} 月圖片`}
-                fallbackWidthPx={photoWidthPx}
-                fallbackHeightPx={photoHeightPx}
-              />
-            </div>
-
-            <div
-              className="no-print absolute bottom-2 right-2 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-150"
-              onPointerDown={(e) => e.stopPropagation()}
-            >
-              {photo.url && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onOpenCropModal();
-                  }}
-                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-zinc-950/80 backdrop-blur-md text-white text-[11px] font-medium border border-white/15 hover:bg-zinc-900 shadow-lg cursor-pointer"
-                >
-                  <Crop className="w-3 h-3" />
-                  <span>裁切縮放</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onTriggerUpload();
-                }}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-zinc-950/80 backdrop-blur-md text-white text-[11px] font-medium border border-white/15 hover:bg-zinc-900 shadow-lg cursor-pointer"
-              >
-                <Upload className="w-3 h-3" />
-                <span>更換</span>
-              </button>
-            </div>
-          </div>
+          <div className={isLandscape ? 'flex-1 min-w-0 h-full flex flex-col' : 'contents'}>
+            {isLandscape && yearLineEl}
 
           {/* 4-character Monthly Blessing */}
           {config.showBlessing && (
@@ -544,7 +563,7 @@ function MonthSheet({
               style={{
                 height: `${metrics.blessingHeightMm}mm`,
                 marginTop: `${metrics.blessingMarginTopMm}mm`,
-                fontSize: `${paper.fonts.bless}pt`,
+                fontSize: `${f.bless}pt`,
                 color: styleSpec.mutedInkColor,
                 letterSpacing: config.style === 'washi' ? '0.18em' : '0.08em',
               }}
@@ -573,7 +592,7 @@ function MonthSheet({
               className="flex items-baseline"
               style={{
                 fontFamily: fontSpec.zhFamily,
-                fontSize: `${paper.fonts.month}pt`,
+                fontSize: `${f.month}pt`,
                 fontWeight: fontSpec.zhWeight,
                 lineHeight: 1.15,
                 color: styleSpec.inkColor,
@@ -583,10 +602,10 @@ function MonthSheet({
               {(config.monthAliases[month - 1] ?? '').trim() && (
                 <span
                   style={{
-                    fontSize: `${paper.fonts.english * 0.52}pt`,
+                    fontSize: `${f.english * 0.52}pt`,
                     fontWeight: 400,
                     color: styleSpec.mutedInkColor,
-                    marginLeft: `${1.5 * paper.ratio}mm`,
+                    marginLeft: `${1.5 * r}mm`,
                   }}
                 >
                   / {config.monthAliases[month - 1]}
@@ -596,7 +615,7 @@ function MonthSheet({
             <div
               style={{
                 fontFamily: fontSpec.enFamily,
-                fontSize: `${paper.fonts.english}pt`,
+                fontSize: `${f.english}pt`,
                 fontWeight: config.style === 'minimal' ? 500 : 600,
                 lineHeight: 1.2,
                 color: styleSpec.inkColor,
@@ -630,7 +649,7 @@ function MonthSheet({
                 <span
                   style={{
                     fontFamily: fontSpec.enFamily,
-                    fontSize: `${paper.fonts.weekEn}pt`,
+                    fontSize: `${f.weekEn}pt`,
                     lineHeight: 1.25,
                     letterSpacing: styleSpec.uppercaseWeeks ? '0.08em' : undefined,
                   }}
@@ -640,7 +659,7 @@ function MonthSheet({
                 <span
                   style={{
                     fontFamily: fontSpec.zhFamily,
-                    fontSize: `${paper.fonts.weekZh}pt`,
+                    fontSize: `${f.weekZh}pt`,
                     lineHeight: 1.25,
                   }}
                 >
@@ -757,10 +776,10 @@ function MonthSheet({
                     className="relative flex items-center justify-center whitespace-nowrap tabular-nums"
                     style={{
                       fontFamily: fontSpec.numFamily,
-                      fontSize: `${paper.fonts.date}pt`,
+                      fontSize: `${f.date}pt`,
                       fontWeight: fontSpec.numWeight,
                       lineHeight: 1,
-                      height: `${5.9 * paper.ratio}mm`,
+                      height: `${(isLandscape ? 5.2 : 5.9) * r}mm`,
                       color: numColor,
                       isolation: 'isolate',
                     }}
@@ -793,7 +812,7 @@ function MonthSheet({
                       }`}
                       style={{
                         fontFamily: fontSpec.zhFamily,
-                        fontSize: `${paper.fonts.lunar}pt`,
+                        fontSize: `${f.lunar}pt`,
                         lineHeight: 1.15,
                         color: styleSpec.mutedInkColor,
                       }}
@@ -801,7 +820,7 @@ function MonthSheet({
                       {showMoon && entry.moonPhase && (
                         <MoonPhaseGlyph
                           phase={entry.moonPhase}
-                          sizeMm={Math.max(1.4, 1.9 * paper.ratio)}
+                          sizeMm={Math.max(1.3, 1.8 * r)}
                           inkColor={styleSpec.inkColor}
                           mutedColor={styleSpec.mutedInkColor}
                           paperBg={styleSpec.paperBg}
@@ -818,7 +837,7 @@ function MonthSheet({
                     className="whitespace-nowrap truncate max-w-full"
                     style={{
                       fontFamily: fontSpec.zhFamily,
-                      fontSize: `${paper.fonts.label}pt`,
+                      fontSize: `${f.label}pt`,
                       lineHeight: 1.15,
                       minHeight: '1.15em',
                       color: bottomLabelColor,
@@ -841,14 +860,14 @@ function MonthSheet({
                   ? 'flex-col items-start text-left justify-end'
                   : 'flex-col items-center text-center justify-end'
             }`}
-            style={{ paddingTop: `${1 * paper.ratio}mm` }}
+            style={{ paddingTop: `${1 * r}mm` }}
           >
             <div
               style={{
-                height: `${4.5 * paper.ratio}mm`,
-                lineHeight: `${4.5 * paper.ratio}mm`,
+                height: `${4.2 * r}mm`,
+                lineHeight: `${4.2 * r}mm`,
                 fontFamily: fontSpec.zhFamily,
-                fontSize: `${paper.fonts.season}pt`,
+                fontSize: `${f.season}pt`,
                 color: styleSpec.inkColor,
               }}
             >
@@ -858,10 +877,10 @@ function MonthSheet({
               <div
                 className="whitespace-nowrap"
                 style={{
-                  height: `${3 * paper.ratio}mm`,
-                  lineHeight: `${3 * paper.ratio}mm`,
+                  height: `${2.8 * r}mm`,
+                  lineHeight: `${2.8 * r}mm`,
                   fontFamily: fontSpec.enFamily,
-                  fontSize: `${paper.fonts.credit}pt`,
+                  fontSize: `${f.credit}pt`,
                   color: styleSpec.mutedInkColor,
                 }}
               >
@@ -869,6 +888,7 @@ function MonthSheet({
               </div>
             )}
           </footer>
+          </div>
         </div>
       </section>
     </div>

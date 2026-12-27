@@ -28,7 +28,7 @@
     font-family: "Plus Jakarta Sans", "Noto Sans TC", -apple-system, BlinkMacSystemFont, sans-serif;
     background-color: var(--ui-bg);
     color: var(--ui-text-primary);
-    overflow-x: hidden;
+    overflow-x: clip;
     max-width: 100%;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;

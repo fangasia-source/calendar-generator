@@ -832,6 +832,7 @@ export function createEmptyPhotos(): PhotoSlot[] {
 
 export const DEFAULT_CONFIG: CalendarConfig = {
   size: 'A5',
+  orientation: 'portrait',
   style: 'classic',
   font: 'serif-classic',
   accentColor: '#C8235A',

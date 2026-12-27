@@ -13,7 +13,6 @@ import {
   CALENDAR_STYLES,
   DEFAULT_BLESSINGS,
   DEFAULT_CONFIG,
-  PAPER_SIZES,
   createEmptyPhotos,
   createSamplePhotos,
 } from './data/calendar2027';
@@ -27,6 +26,7 @@ import type {
   WizardStep,
 } from './types/calendar';
 import { renderCalendarPageToPngBlob } from './utils/canvasExport';
+import { getPaperDimensions } from './utils/sheetLayout';
 import {
   clearStoredAppState,
   decodeConfigFromUrl,
@@ -106,13 +106,13 @@ export default function App() {
   useEffect(() => {
     const styleEl = document.getElementById('print-page-style');
     if (styleEl) {
-      const paper = PAPER_SIZES[config.size];
+      const dims = getPaperDimensions(config.size, config.orientation);
       styleEl.textContent =
         config.size === 'MOBILE'
-          ? `@page { size: ${paper.w}mm ${paper.h}mm; margin: 0; }`
-          : `@page { size: ${config.size} portrait; margin: 0; }`;
+          ? `@page { size: ${dims.w}mm ${dims.h}mm; margin: 0; }`
+          : `@page { size: ${config.size} ${config.orientation}; margin: 0; }`;
     }
-  }, [config.size]);
+  }, [config.size, config.orientation]);
 
   useEffect(() => {
     if (userZoomed) return;
@@ -120,15 +120,23 @@ export default function App() {
     if (!el) return;
 
     const fit = () => {
-      const paper = PAPER_SIZES[config.size];
-      const mmPx = (paper.w * 96) / 25.4;
+      const dims = getPaperDimensions(config.size, config.orientation);
+      const mmPx = (dims.w * 96) / 25.4;
       const isMobileViewport = window.innerWidth < 640;
       const horizontalPad = isMobileViewport ? 40 : 64;
       const available = el.clientWidth - horizontalPad;
       if (available <= 0) return;
 
       const targetCols =
-        viewMode === 'grid' && available > 900 ? (config.size === 'MOBILE' ? 3 : 2) : 1;
+        viewMode === 'grid' && config.orientation === 'portrait' && available > 900
+          ? config.size === 'MOBILE'
+            ? 3
+            : 2
+          : viewMode === 'grid' && config.orientation === 'landscape' && available > 1100
+            ? config.size === 'A6'
+              ? 2
+              : 1
+            : 1;
       const perSheetAvail =
         targetCols > 1 ? (available - 28 * (targetCols - 1)) / targetCols : available;
       const maxAutoZoom = config.size === 'MOBILE' ? 120 : 100;
@@ -147,7 +155,7 @@ export default function App() {
       observer.disconnect();
       window.removeEventListener('resize', fit);
     };
-  }, [config.size, viewMode, userZoomed]);
+  }, [config.size, config.orientation, viewMode, userZoomed]);
 
   useEffect(() => {
     const hasCustom = photos.some((p) => p.url && !p.isSample);
@@ -356,7 +364,8 @@ export default function App() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `2027-calendar-m${String(activeMonth + 1).padStart(2, '0')}-${config.size}.png`;
+      const orientSuffix = config.orientation === 'landscape' ? '-landscape' : '';
+      a.download = `2027-calendar-m${String(activeMonth + 1).padStart(2, '0')}-${config.size}${orientSuffix}.png`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -401,7 +410,7 @@ export default function App() {
     !config.includeCover && singlePageIndex === 0 ? 1 : singlePageIndex;
 
   return (
-    <div className="min-h-screen bg-[#0A0A0C] text-zinc-100 flex flex-col overflow-x-hidden">
+    <div className="min-h-screen bg-[#0A0A0C] text-zinc-100 flex flex-col overflow-x-clip">
       {/* Hidden File Inputs */}
       <input
         ref={bulkInputRef}
@@ -480,9 +489,10 @@ export default function App() {
         />
 
         {/* Preview Stage */}
-        <main ref={stageRef} className="flex-1 min-w-0 flex flex-col overflow-x-hidden print-only-container">
-          {/* Preview Toolbar */}
-          <div className="no-print sticky top-14 z-20 px-4 sm:px-6 py-2.5 bg-[#0A0A0C]/80 backdrop-blur-md border-b border-white/[0.06] flex flex-wrap items-center justify-between gap-3">
+        <main ref={stageRef} className="flex-1 min-w-0 flex flex-col overflow-x-clip print-only-container">
+          {/* Unified Sticky Preview Toolbar (+ Capsule Strip in Single Mode) */}
+          <div className="no-print sticky top-14 z-20 bg-[#0A0A0C]/90 backdrop-blur-md border-b border-white/[0.06]">
+            <div className="px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div className="flex items-center p-0.5 rounded-lg bg-white/[0.05] border border-white/[0.08]">
                 <button
@@ -516,7 +526,7 @@ export default function App() {
               </div>
 
               <span className="text-xs text-zinc-400 whitespace-nowrap tabular-nums">
-                {pageIndices.length} 頁 · {PAPER_SIZES[config.size].label}
+                {pageIndices.length} 頁 · {getPaperDimensions(config.size, config.orientation).label}
               </span>
             </div>
 
@@ -527,6 +537,7 @@ export default function App() {
                 className={`min-h-[34px] px-2.5 py-1 rounded-lg border text-xs flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
                   layoutPanelOpen ||
                   showGuides ||
+                  config.orientation !== 'portrait' ||
                   config.headerAlign !== 'center' ||
                   config.cellAlign !== 'center' ||
                   config.gridBorderStyle !== 'auto' ||
@@ -621,29 +632,30 @@ export default function App() {
                 </>
               )}
             </div>
+            </div>
+
+            {/* Fixed-Width Horizontal Swipeable Capsule Bar in Single Page Mode */}
+            {viewMode === 'single' && (
+              <div className="px-3 sm:px-4 py-2 border-t border-white/[0.06] bg-[#0E0E12]/90">
+                <CapsulePageStrip
+                  items={pageIndices.map((idx) => ({
+                    id: idx,
+                    label: idx === 0 ? '封面' : `${idx} 月`,
+                  }))}
+                  activeId={effectiveSinglePage}
+                  onSelect={(idx) => {
+                    setSinglePageIndex(idx);
+                    if (idx > 0) setActiveMonth(idx - 1);
+                  }}
+                  showArrows
+                  ariaLabel="預覽月份膠囊選單"
+                />
+              </div>
+            )}
           </div>
 
-          {/* Fixed-Width Horizontal Swipeable Capsule Bar in Single Page Mode */}
-          {viewMode === 'single' && (
-            <div className="no-print px-3 sm:px-4 py-2 border-b border-white/[0.06] bg-[#0E0E12]">
-              <CapsulePageStrip
-                items={pageIndices.map((idx) => ({
-                  id: idx,
-                  label: idx === 0 ? '封面' : `${idx} 月`,
-                }))}
-                activeId={effectiveSinglePage}
-                onSelect={(idx) => {
-                  setSinglePageIndex(idx);
-                  if (idx > 0) setActiveMonth(idx - 1);
-                }}
-                showArrows
-                ariaLabel="預覽月份膠囊選單"
-              />
-            </div>
-          )}
-
           {/* Sheets Canvas */}
-          <div className="flex-1 w-full min-w-0 overflow-x-hidden px-4 py-5 sm:p-7 pb-32 lg:pb-12 flex flex-wrap justify-center items-start gap-6 print:block print:p-0">
+          <div className="flex-1 w-full min-w-0 overflow-x-clip px-4 py-5 sm:p-7 pb-32 lg:pb-12 flex flex-wrap justify-center items-start gap-6 print:block print:p-0">
             {pageIndices.map((pageIdx) => {
               const hiddenInSingleMode =
                 viewMode === 'single' && effectiveSinglePage !== pageIdx;
@@ -729,6 +741,7 @@ export default function App() {
         monthIndex={cropMonthIndex}
         photos={photos}
         paperSize={config.size}
+        orientation={config.orientation}
         styleId={config.style}
         onClose={() => setCropModalOpen(false)}
         onChangeMonth={(idx) => {

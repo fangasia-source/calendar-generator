@@ -1,4 +1,5 @@
 export type PaperSizeId = 'A4' | 'A5' | 'A6' | 'MOBILE';
+export type Orientation = 'portrait' | 'landscape';
 
 export type StyleId =
   | 'classic'
@@ -137,6 +138,7 @@ export type MonthAliasPresetId =
 
 export interface CalendarConfig {
   size: PaperSizeId;
+  orientation: Orientation;
   style: StyleId;
   font: FontId;
   accentColor: string;

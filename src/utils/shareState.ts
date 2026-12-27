@@ -155,6 +155,7 @@ export function loadStoredConfig(): CalendarConfig | null {
 
     return {
       size,
+      orientation: parsed.orientation === 'landscape' ? 'landscape' : 'portrait',
       style,
       font,
       accentColor,
@@ -240,6 +241,7 @@ function sanitizeCustomEvents(raw: unknown): Record<string, CustomDateEvent> {
 export function encodeConfigToShareUrl(config: CalendarConfig): string {
   const payload = {
     s: config.size,
+    or: config.orientation === 'landscape' ? 'l' : 'p',
     st: config.style,
     f: config.font,
     c: config.accentColor,
@@ -358,6 +360,7 @@ export function decodeConfigFromUrl(): CalendarConfig | null {
 
     return {
       size,
+      orientation: parsed.or === 'l' ? 'landscape' : 'portrait',
       style,
       font,
       accentColor,

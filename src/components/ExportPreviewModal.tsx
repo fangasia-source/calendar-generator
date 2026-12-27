@@ -15,6 +15,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CALENDAR_STYLES, FONT_PAIRINGS, PAPER_SIZES } from '../data/calendar2027';
 import type { CalendarConfig, PhotoSlot } from '../types/calendar';
 import { renderCalendarPageToPngBlob } from '../utils/canvasExport';
+import { getPaperDimensions } from '../utils/sheetLayout';
 import { encodeConfigToShareUrl } from '../utils/shareState';
 import { BottomSheet } from './BottomSheet';
 import { CalendarSheet } from './CalendarSheet';
@@ -107,10 +108,10 @@ export function ExportPreviewModal({
     if (!el) return;
 
     const updateScale = () => {
-      const paper = PAPER_SIZES[config.size];
+      const dims = getPaperDimensions(config.size, config.orientation);
       const mmToPx = 96 / 25.4;
-      const sheetW = paper.w * mmToPx;
-      const sheetH = paper.h * mmToPx;
+      const sheetW = dims.w * mmToPx;
+      const sheetH = dims.h * mmToPx;
       const maxW = Math.max(150, el.clientWidth - 20);
       const maxH = Math.max(150, el.clientHeight - 10);
       const scale = Math.min(1.06, maxW / sheetW, maxH / sheetH);
@@ -125,11 +126,12 @@ export function ExportPreviewModal({
       observer.disconnect();
       window.removeEventListener('resize', updateScale);
     };
-  }, [isOpen, config.size]);
+  }, [isOpen, config.size, config.orientation]);
 
   if (!isOpen) return null;
 
   const paper = PAPER_SIZES[config.size];
+  const dims = getPaperDimensions(config.size, config.orientation);
   const styleSpec = CALENDAR_STYLES[config.style];
   const fontSpec = FONT_PAIRINGS[config.font];
 
@@ -171,7 +173,8 @@ export function ExportPreviewModal({
     setFeedback(`正在合成「${pageTitle}」PNG…`);
     try {
       const blob = await renderCalendarPageToPngBlob(pageIdx, config, photos);
-      const fileName = `2027-calendar-${pageIdx === 0 ? 'cover' : `m${String(pageIdx).padStart(2, '0')}`}-${config.size}.png`;
+      const orientSuffix = config.orientation === 'landscape' ? '-landscape' : '';
+      const fileName = `2027-calendar-${pageIdx === 0 ? 'cover' : `m${String(pageIdx).padStart(2, '0')}`}-${config.size}${orientSuffix}.png`;
       triggerBlobDownload(blob, fileName);
       setFeedback(`已下載「${pageTitle}」高畫質 PNG`);
     } catch (err) {
@@ -187,13 +190,14 @@ export function ExportPreviewModal({
     setBusyAction('batch');
     setBatchProgress({ done: 0, total: orderedTargets.length });
     setDetailSheet(null);
+    const orientSuffix = config.orientation === 'landscape' ? '-landscape' : '';
     try {
       for (let i = 0; i < orderedTargets.length; i++) {
         const target = orderedTargets[i];
         const label = target === 0 ? '封面' : `${target} 月`;
         setFeedback(`正在匯出 ${label}（${i + 1} / ${orderedTargets.length}）…`);
         const blob = await renderCalendarPageToPngBlob(target, config, photos);
-        const fileName = `2027-calendar-${target === 0 ? 'cover' : `m${String(target).padStart(2, '0')}`}-${config.size}.png`;
+        const fileName = `2027-calendar-${target === 0 ? 'cover' : `m${String(target).padStart(2, '0')}`}-${config.size}${orientSuffix}.png`;
         triggerBlobDownload(blob, fileName);
         setBatchProgress({ done: i + 1, total: orderedTargets.length });
         if (i < orderedTargets.length - 1) {
@@ -292,7 +296,7 @@ export function ExportPreviewModal({
                 預覽與輸出
               </h2>
               <span className="text-xs text-zinc-400 truncate tabular-nums">
-                {paper.label} · {pageTitle} ({currentPos + 1}/{pageList.length})
+                {dims.label} · {pageTitle} ({currentPos + 1}/{pageList.length})
               </span>
             </div>
             <button
@@ -353,7 +357,7 @@ export function ExportPreviewModal({
                   <span className="text-xs font-medium text-zinc-200 truncate">輸出規格摘要</span>
                 </span>
                 <span className="text-[11px] text-zinc-400 shrink-0 tabular-nums">
-                  {paper.id === 'MOBILE' ? '桌布' : paper.id} · {pageList.length}頁
+                  {dims.shortLabel} · {pageList.length}頁
                 </span>
               </button>
 
@@ -402,7 +406,7 @@ export function ExportPreviewModal({
                     className="w-full min-h-[44px] px-4 py-2.5 rounded-[12px] bg-white text-zinc-950 hover:bg-zinc-200 font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
                   >
                     <Download className="w-4 h-4" />
-                    <span>一鍵全部下載桌布（{pageList.length} 張）</span>
+                    <span>全部下載（{pageList.length} 張）</span>
                   </button>
 
                   <div className="grid grid-cols-2 gap-2">
@@ -435,7 +439,7 @@ export function ExportPreviewModal({
                     className="w-full min-h-[44px] px-4 py-2.5 rounded-[12px] bg-white text-zinc-950 hover:bg-zinc-200 font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <Printer className="w-4 h-4" />
-                    <span>一鍵列印 / 存 PDF（全部 {pageList.length} 頁）</span>
+                    <span>列印 / PDF（{pageList.length} 頁）</span>
                   </button>
 
                   <div className="grid grid-cols-2 gap-2">
@@ -511,22 +515,26 @@ export function ExportPreviewModal({
       <BottomSheet
         isOpen={detailSheet === 'specs'}
         title="輸出規格摘要"
-        subtitle={`${paper.label} · 共 ${pageList.length} 頁`}
+        subtitle={`${dims.label} · 共 ${pageList.length} 頁`}
         onClose={() => setDetailSheet(null)}
       >
         <div className="rounded-[12px] bg-white/[0.04] border border-white/[0.08] p-4 space-y-2.5">
           <div className="flex justify-between">
             <span className="text-zinc-400">紙張 / 畫布規格</span>
             <span className="text-zinc-100 tabular-nums font-medium">
-              {paper.label} ({paper.dimensionsText})
+              {dims.label} ({dims.dimensionsText})
             </span>
           </div>
           <div className="flex justify-between">
             <span className="text-zinc-400">
-              {config.size === 'MOBILE' ? '頂部時鐘空間' : '線圈裝訂邊'}
+              {config.size === 'MOBILE'
+                ? config.orientation === 'landscape'
+                  ? '頂部安全區'
+                  : '頂部時鐘空間'
+                : '線圈裝訂邊'}
             </span>
             <span className="text-zinc-100">
-              {config.includeBinding ? `預留 ${paper.binding} mm` : '不預留'}
+              {config.includeBinding ? `預留 ${dims.bindingMm} mm` : '不預留'}
             </span>
           </div>
           <div className="flex justify-between">
@@ -579,8 +587,10 @@ export function ExportPreviewModal({
 
           <div className="pt-2 border-t border-white/[0.08] text-zinc-400 leading-relaxed">
             {config.size === 'MOBILE'
-              ? '手機桌布為 9:19.5 高解析直幅比例 (1296×2808 px)，下載 PNG 後可直接設為鎖定或主畫面桌布。'
-              : '列印 PDF 建議：邊界設為「無」、勾選「背景圖形」、縮放 100%，並關閉頁首與頁尾。'}
+              ? config.orientation === 'landscape'
+                ? '橫式桌布為 19.5:9 高解析比例 (2808×1296 px)，適合平板或電腦／橫向螢幕桌布。'
+                : '手機桌布為 9:19.5 高解析直幅比例 (1296×2808 px)，下載 PNG 後可直接設為鎖定或主畫面桌布。'
+              : `列印 PDF 建議：方向選「${config.orientation === 'landscape' ? '橫向' : '直向'}」、邊界設為「無」、勾選「背景圖形」、縮放 100%，並關閉頁首與頁尾。`}
           </div>
         </div>
       </BottomSheet>

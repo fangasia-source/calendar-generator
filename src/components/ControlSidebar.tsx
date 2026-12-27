@@ -16,6 +16,8 @@ import {
   Palette,
   Pencil,
   Printer,
+  RectangleHorizontal,
+  RectangleVertical,
   RotateCcw,
   Smartphone,
   Sparkles,
@@ -43,6 +45,7 @@ import type {
   StyleId,
   WizardStep,
 } from '../types/calendar';
+import { getPaperDimensions } from '../utils/sheetLayout';
 import { BottomSheet } from './BottomSheet';
 import { CapsulePageStrip } from './CapsulePageStrip';
 import { CroppedImage } from './CroppedImage';
@@ -136,6 +139,11 @@ export function ControlSidebar({
   onOpenDateEventModal,
   onDeleteCustomEvent,
 }: ControlSidebarProps) {
+  const [sizeOpen, setSizeOpen] = useState(false);
+  const [sizePickerOpen, setSizePickerOpen] = useState(false);
+  const [styleOpen, setStyleOpen] = useState(false);
+  const [fontOpen, setFontOpen] = useState(false);
+  const [colorOpen, setColorOpen] = useState(false);
   const [step1AliasOpen, setStep1AliasOpen] = useState(false);
   const [advancedPaperOpen, setAdvancedPaperOpen] = useState(false);
   const [photoPositionOpen, setPhotoPositionOpen] = useState(false);
@@ -151,9 +159,17 @@ export function ControlSidebar({
   const scrollBodyRef = useRef<HTMLDivElement>(null);
 
   const paper = PAPER_SIZES[config.size];
+  const dims = getPaperDimensions(config.size, config.orientation);
   const currentStyle = CALENDAR_STYLES[config.style];
   const currentFont = FONT_PAIRINGS[config.font];
   const activePhoto = photos[activeMonth];
+
+  const activeDisplayFlags = [
+    config.showLunar ? '農曆' : null,
+    config.showSolarTerms ? '節氣' : null,
+    config.showMoonPhase ? '月相' : null,
+    config.showBlessing ? '祝語' : null,
+  ].filter((item): item is string => item !== null);
 
   const uploadedCount = photos.filter((p) => Boolean(p.url)).length;
   const customCount = photos.filter((p) => Boolean(p.url) && !p.isSample).length;
@@ -227,186 +243,359 @@ export function ControlSidebar({
       {/* Scrollable Step Body */}
       <div
         ref={scrollBodyRef}
-        className="flex-1 overflow-y-auto p-4 pb-28 lg:pb-6 space-y-5"
+        className="flex-1 overflow-y-auto p-4 pb-28 lg:pb-6 space-y-3"
       >
         {currentStep === 1 && (
-          <>
-            {/* Paper Size & Mobile Wallpaper Format */}
-            <section className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xs font-semibold text-zinc-200">01. 版型尺寸與用途</h2>
-                <span className="text-xs text-zinc-400 tabular-nums">{paper.dimensionsText}</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                {(['A4', 'A5', 'A6', 'MOBILE'] as PaperSizeId[]).map((sizeId) => {
-                  const p = PAPER_SIZES[sizeId];
-                  const active = config.size === sizeId;
-                  return (
-                    <button
-                      key={sizeId}
-                      type="button"
-                      onClick={() => onUpdateConfig({ size: sizeId })}
-                      className={`min-h-[42px] px-3 py-2 rounded-[10px] border text-xs font-medium transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center gap-1.5 ${
-                        active
-                          ? 'bg-white text-zinc-950 border-white'
-                          : 'bg-white/[0.04] text-zinc-300 border-white/[0.08] hover:bg-white/[0.08]'
-                      }`}
-                    >
-                      {sizeId === 'MOBILE' && <Smartphone className="w-3.5 h-3.5 shrink-0" />}
-                      <span>{p.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* 8 Calendar Visual Styles */}
-            <section className="pt-4 border-t border-white/[0.08] space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xs font-semibold text-zinc-200">02. 版型風格</h2>
-                <span className="text-xs text-zinc-400">{currentStyle.name}</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                {Object.values(CALENDAR_STYLES).map((st) => {
-                  const selected = config.style === st.id;
-                  return (
-                    <button
-                      key={st.id}
-                      type="button"
-                      onClick={() => onSelectStyle(st.id)}
-                      className={`p-3 rounded-[12px] text-left border transition-all cursor-pointer flex items-center gap-2.5 ${
-                        selected
-                          ? 'bg-white/[0.1] border-white/40 text-white'
-                          : 'bg-white/[0.03] border-white/[0.08] text-zinc-300 hover:bg-white/[0.06]'
-                      }`}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="w-6 h-6 rounded-md shrink-0 border border-white/15 flex items-center justify-center"
-                        style={{ backgroundColor: st.paperBg }}
-                      >
-                        <span
-                          className="w-2.5 h-2.5 rounded-full"
-                          style={{ backgroundColor: st.defaultColor }}
-                        />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-xs font-medium truncate">{st.name}</div>
-                        <div className="text-[11px] text-zinc-400 truncate">{st.subtitle}</div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* 6 Typography Pairings */}
-            <section className="pt-4 border-t border-white/[0.08] space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xs font-semibold text-zinc-200">03. 字型設計</h2>
-                <span className="text-xs text-zinc-400">{currentFont.name}</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                {Object.values(FONT_PAIRINGS).map((fp) => {
-                  const selected = config.font === fp.id;
-                  return (
-                    <button
-                      key={fp.id}
-                      type="button"
-                      onClick={() => onSelectFont(fp.id)}
-                      className={`p-3 rounded-[12px] text-left border transition-all cursor-pointer flex items-center justify-between gap-2 ${
-                        selected
-                          ? 'bg-white/[0.1] border-white/40 text-white'
-                          : 'bg-white/[0.03] border-white/[0.08] text-zinc-300 hover:bg-white/[0.06]'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-medium truncate">{fp.name}</div>
-                        <div className="text-[10px] text-zinc-400 truncate">{fp.subtitle}</div>
-                      </div>
-                      <span
-                        className="text-sm shrink-0 text-zinc-100"
-                        style={{ fontFamily: fp.zhFamily }}
-                      >
-                        {fp.sampleZh}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* Accent Color */}
-            <section className="pt-4 border-t border-white/[0.08] space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xs font-semibold text-zinc-200">04. 假日與重點主色</h2>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdateConfig({
-                      accentColor: currentStyle.defaultColor,
-                      colorCustomized: false,
-                    })
-                  }
-                  className="text-xs text-zinc-400 hover:text-white flex items-center gap-1 cursor-pointer"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>還原預設</span>
-                </button>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  {ACCENT_PRESETS.map((preset) => (
-                    <button
-                      key={preset.hex}
-                      type="button"
-                      title={preset.name}
-                      aria-label={preset.name}
-                      onClick={() =>
-                        onUpdateConfig({ accentColor: preset.hex, colorCustomized: true })
-                      }
-                      className={`w-7 h-7 rounded-full border transition-transform cursor-pointer ${
-                        config.accentColor.toLowerCase() === preset.hex.toLowerCase()
-                          ? 'border-white scale-110'
-                          : 'border-white/20 hover:scale-105'
-                      }`}
-                      style={{ backgroundColor: preset.hex }}
-                    />
-                  ))}
-                </div>
-                <label className="relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/[0.06] border border-white/10 text-xs text-zinc-200 cursor-pointer">
-                  <input
-                    type="color"
-                    value={config.accentColor}
-                    onChange={(e) =>
-                      onUpdateConfig({ accentColor: e.target.value, colorCustomized: true })
-                    }
-                    className="w-4 h-4 bg-transparent border-0 p-0 cursor-pointer"
-                    aria-label="自訂主色"
-                  />
-                  <span className="tabular-nums font-mono text-[11px]">
-                    {config.accentColor.toUpperCase()}
-                  </span>
-                </label>
-              </div>
-            </section>
-
-            {/* 05. Collapsible Lunar Month Poetic Aliases */}
-            <section className="pt-4 border-t border-white/[0.08]">
+          <div className="divide-y divide-white/[0.08] rounded-[12px] border border-white/[0.08] bg-white/[0.025] overflow-hidden">
+            {/* 01. Orientation-first Paper Size (Default Collapsed) */}
+            <section>
               <button
                 type="button"
-                onClick={() => setStep1AliasOpen((prev) => !prev)}
-                className="w-full py-2 flex items-center justify-between gap-2 text-xs font-medium text-zinc-200 hover:text-white cursor-pointer"
+                aria-expanded={sizeOpen}
+                onClick={() => {
+                  setSizeOpen((prev) => {
+                    const next = !prev;
+                    if (!next) setSizePickerOpen(false);
+                    return next;
+                  });
+                }}
+                className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-white/[0.03] transition-colors cursor-pointer"
               >
-                <span>05. 農曆月份雅稱</span>
-                <span className="flex items-center gap-1.5 text-[11px] text-zinc-400">
-                  <span>
+                <span className="text-xs font-semibold text-zinc-100 whitespace-nowrap">
+                  01. 版型尺寸
+                </span>
+                <span className="flex items-center gap-1.5 min-w-0 text-[11px] text-zinc-400">
+                  <span className="truncate tabular-nums">
+                    {dims.label} · {dims.dimensionsText}
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 shrink-0 transition-transform ${
+                      sizeOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </span>
+              </button>
+
+              {sizeOpen && (
+                <div className="px-4 pb-4 pt-1 space-y-3">
+                  {/* Step A: Pick Orientation First */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-zinc-400 font-medium">① 選擇方向</span>
+                      <span className="text-zinc-500">
+                        {config.orientation === 'landscape' ? '橫式雙欄' : '直式經典'}
+                      </span>
+                    </div>
+                    <div
+                      className="grid grid-cols-2 gap-1.5 p-1 rounded-[10px] bg-white/[0.04] border border-white/[0.08]"
+                      role="group"
+                      aria-label="版面方向"
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={config.orientation === 'portrait'}
+                        onClick={() => {
+                          onUpdateConfig({ orientation: 'portrait' });
+                          setSizePickerOpen(true);
+                        }}
+                        className={`min-h-[38px] px-2.5 py-1.5 rounded-[8px] text-xs font-medium flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+                          config.orientation === 'portrait'
+                            ? 'bg-white text-zinc-950 font-semibold shadow-sm'
+                            : 'text-zinc-300 hover:bg-white/[0.06] hover:text-white'
+                        }`}
+                      >
+                        <RectangleVertical className="w-3.5 h-3.5 shrink-0" />
+                        <span>直式版面</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={config.orientation === 'landscape'}
+                        onClick={() => {
+                          onUpdateConfig({ orientation: 'landscape' });
+                          setSizePickerOpen(true);
+                        }}
+                        className={`min-h-[38px] px-2.5 py-1.5 rounded-[8px] text-xs font-medium flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+                          config.orientation === 'landscape'
+                            ? 'bg-white text-zinc-950 font-semibold shadow-sm'
+                            : 'text-zinc-300 hover:bg-white/[0.06] hover:text-white'
+                        }`}
+                      >
+                        <RectangleHorizontal className="w-3.5 h-3.5 shrink-0" />
+                        <span>橫式版面</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Step B: Pick Size (Collapsed until orientation chosen or toggled) */}
+                  <div className="pt-2 border-t border-white/[0.06] space-y-2">
+                    <button
+                      type="button"
+                      aria-expanded={sizePickerOpen}
+                      onClick={() => setSizePickerOpen((prev) => !prev)}
+                      className="w-full py-1 flex items-center justify-between gap-2 text-[11px] cursor-pointer"
+                    >
+                      <span className="text-zinc-400 font-medium">② 選擇尺寸</span>
+                      <span className="flex items-center gap-1 text-zinc-300 tabular-nums">
+                        <span>{dims.shortLabel}</span>
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 text-zinc-400 transition-transform ${
+                            sizePickerOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </span>
+                    </button>
+
+                    {sizePickerOpen && (
+                      <div className="grid grid-cols-2 gap-2">
+                        {(['A4', 'A5', 'A6', 'MOBILE'] as PaperSizeId[]).map((sizeId) => {
+                          const sizeDims = getPaperDimensions(sizeId, config.orientation);
+                          const active = config.size === sizeId;
+                          return (
+                            <button
+                              key={sizeId}
+                              type="button"
+                              onClick={() => onUpdateConfig({ size: sizeId })}
+                              className={`min-h-[46px] px-3 py-2 rounded-[10px] border text-left transition-colors cursor-pointer flex flex-col justify-center ${
+                                active
+                                  ? 'bg-white text-zinc-950 border-white'
+                                  : 'bg-white/[0.04] text-zinc-200 border-white/[0.08] hover:bg-white/[0.08]'
+                              }`}
+                            >
+                              <span className="text-xs font-medium flex items-center gap-1 whitespace-nowrap">
+                                {sizeId === 'MOBILE' && (
+                                  <Smartphone className="w-3.5 h-3.5 shrink-0" />
+                                )}
+                                <span>{sizeDims.label}</span>
+                              </span>
+                              <span
+                                className={`text-[10px] tabular-nums ${
+                                  active ? 'text-zinc-600' : 'text-zinc-400'
+                                }`}
+                              >
+                                {sizeDims.dimensionsText}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* 02. Calendar Visual Styles (Default Collapsed) */}
+            <section>
+              <button
+                type="button"
+                aria-expanded={styleOpen}
+                onClick={() => setStyleOpen((prev) => !prev)}
+                className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-white/[0.03] transition-colors cursor-pointer"
+              >
+                <span className="text-xs font-semibold text-zinc-100 whitespace-nowrap">
+                  02. 版型風格
+                </span>
+                <span className="flex items-center gap-2 min-w-0 text-[11px] text-zinc-400">
+                  <span
+                    aria-hidden="true"
+                    className="w-3.5 h-3.5 rounded-full border border-white/20 shrink-0"
+                    style={{ backgroundColor: currentStyle.paperBg }}
+                  />
+                  <span className="truncate">{currentStyle.name}</span>
+                  <ChevronDown
+                    className={`w-4 h-4 shrink-0 transition-transform ${
+                      styleOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </span>
+              </button>
+
+              {styleOpen && (
+                <div className="px-4 pb-4 pt-1 grid grid-cols-2 gap-2">
+                  {Object.values(CALENDAR_STYLES).map((st) => {
+                    const selected = config.style === st.id;
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => onSelectStyle(st.id)}
+                        className={`px-3 py-2.5 rounded-[10px] text-left border transition-all cursor-pointer flex items-center gap-2 ${
+                          selected
+                            ? 'bg-white/[0.12] border-white/40 text-white'
+                            : 'bg-white/[0.03] border-white/[0.08] text-zinc-300 hover:bg-white/[0.06]'
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="w-5 h-5 rounded-md shrink-0 border border-white/15 flex items-center justify-center"
+                          style={{ backgroundColor: st.paperBg }}
+                        >
+                          <span
+                            className="w-2 h-2 rounded-full"
+                            style={{ backgroundColor: st.defaultColor }}
+                          />
+                        </span>
+                        <span className="text-xs font-medium truncate">{st.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* 03. Typography Pairings (Default Collapsed) */}
+            <section>
+              <button
+                type="button"
+                aria-expanded={fontOpen}
+                onClick={() => setFontOpen((prev) => !prev)}
+                className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-white/[0.03] transition-colors cursor-pointer"
+              >
+                <span className="text-xs font-semibold text-zinc-100 whitespace-nowrap">
+                  03. 字型設計
+                </span>
+                <span className="flex items-center gap-1.5 min-w-0 text-[11px] text-zinc-400">
+                  <span className="truncate">{currentFont.name}</span>
+                  <ChevronDown
+                    className={`w-4 h-4 shrink-0 transition-transform ${
+                      fontOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </span>
+              </button>
+
+              {fontOpen && (
+                <div className="px-4 pb-4 pt-1 grid grid-cols-2 gap-2">
+                  {Object.values(FONT_PAIRINGS).map((fp) => {
+                    const selected = config.font === fp.id;
+                    return (
+                      <button
+                        key={fp.id}
+                        type="button"
+                        onClick={() => onSelectFont(fp.id)}
+                        className={`px-3 py-2.5 rounded-[10px] text-left border transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                          selected
+                            ? 'bg-white/[0.12] border-white/40 text-white'
+                            : 'bg-white/[0.03] border-white/[0.08] text-zinc-300 hover:bg-white/[0.06]'
+                        }`}
+                      >
+                        <span className="text-xs font-medium truncate">{fp.name}</span>
+                        <span
+                          className="text-sm shrink-0 text-zinc-100"
+                          style={{ fontFamily: fp.zhFamily }}
+                        >
+                          {fp.sampleZh}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* 04. Accent Color (Default Collapsed) */}
+            <section>
+              <button
+                type="button"
+                aria-expanded={colorOpen}
+                onClick={() => setColorOpen((prev) => !prev)}
+                className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-white/[0.03] transition-colors cursor-pointer"
+              >
+                <span className="text-xs font-semibold text-zinc-100 whitespace-nowrap">
+                  04. 假日重點色
+                </span>
+                <span className="flex items-center gap-2 min-w-0 text-[11px] text-zinc-400">
+                  <span
+                    aria-hidden="true"
+                    className="w-3.5 h-3.5 rounded-full border border-white/25 shrink-0"
+                    style={{ backgroundColor: config.accentColor }}
+                  />
+                  <span className="tabular-nums font-mono">
+                    {config.accentColor.toUpperCase()}
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 shrink-0 transition-transform ${
+                      colorOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </span>
+              </button>
+
+              {colorOpen && (
+                <div className="px-4 pb-4 pt-1 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      {ACCENT_PRESETS.map((preset) => (
+                        <button
+                          key={preset.hex}
+                          type="button"
+                          title={preset.name}
+                          aria-label={preset.name}
+                          onClick={() =>
+                            onUpdateConfig({ accentColor: preset.hex, colorCustomized: true })
+                          }
+                          className={`w-7 h-7 rounded-full border transition-transform cursor-pointer ${
+                            config.accentColor.toLowerCase() === preset.hex.toLowerCase()
+                              ? 'border-white scale-110'
+                              : 'border-white/20 hover:scale-105'
+                          }`}
+                          style={{ backgroundColor: preset.hex }}
+                        />
+                      ))}
+                    </div>
+                    <label className="relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/[0.06] border border-white/10 text-xs text-zinc-200 cursor-pointer">
+                      <input
+                        type="color"
+                        value={config.accentColor}
+                        onChange={(e) =>
+                          onUpdateConfig({ accentColor: e.target.value, colorCustomized: true })
+                        }
+                        className="w-4 h-4 bg-transparent border-0 p-0 cursor-pointer"
+                        aria-label="自訂主色"
+                      />
+                      <span className="tabular-nums font-mono text-[11px]">
+                        {config.accentColor.toUpperCase()}
+                      </span>
+                    </label>
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateConfig({
+                          accentColor: currentStyle.defaultColor,
+                          colorCustomized: false,
+                        })
+                      }
+                      className="text-[11px] text-zinc-400 hover:text-white flex items-center gap-1 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>還原風格預設色</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* 05. Lunar Month Poetic Aliases (Default Collapsed) */}
+            <section>
+              <button
+                type="button"
+                aria-expanded={step1AliasOpen}
+                onClick={() => setStep1AliasOpen((prev) => !prev)}
+                className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-white/[0.03] transition-colors cursor-pointer"
+              >
+                <span className="text-xs font-semibold text-zinc-100 whitespace-nowrap">
+                  05. 月份雅稱
+                </span>
+                <span className="flex items-center gap-1.5 min-w-0 text-[11px] text-zinc-400">
+                  <span className="truncate">
                     {config.monthAliasPreset === 'custom'
                       ? '自選搭配'
                       : MONTH_ALIAS_PRESETS[config.monthAliasPreset].label}
                   </span>
                   <ChevronDown
-                    className={`w-4 h-4 transition-transform ${
+                    className={`w-4 h-4 shrink-0 transition-transform ${
                       step1AliasOpen ? 'rotate-180' : ''
                     }`}
                   />
@@ -414,7 +603,7 @@ export function ControlSidebar({
               </button>
 
               {step1AliasOpen && (
-                <div className="pt-2 space-y-2.5">
+                <div className="px-4 pb-4 pt-1 space-y-2.5">
                   <button
                     type="button"
                     onClick={() =>
@@ -426,14 +615,16 @@ export function ControlSidebar({
                     className={`w-full min-h-[38px] px-3 py-1.5 rounded-[10px] border text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                       config.monthAliasPreset === 'floral'
                         ? 'bg-white text-zinc-950 border-white font-semibold'
-                        : 'bg-white/[0.06] hover:bg-white/[0.1] border-white/[0.12] text-white'
+                        : 'bg-white/[0.05] hover:bg-white/[0.09] border-white/[0.1] text-white'
                     }`}
                   >
                     <span className="flex items-center gap-1.5 truncate">
                       <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">一鍵套用花月雅稱（端月、杏月…）</span>
+                      <span className="truncate">套用花月雅稱（端月、杏月…）</span>
                     </span>
-                    {config.monthAliasPreset === 'floral' && <Check className="w-3.5 h-3.5 shrink-0" />}
+                    {config.monthAliasPreset === 'floral' && (
+                      <Check className="w-3.5 h-3.5 shrink-0" />
+                    )}
                   </button>
 
                   <div className="grid grid-cols-3 gap-1.5">
@@ -485,27 +676,38 @@ export function ControlSidebar({
               )}
             </section>
 
-            {/* Calendar Layout Options Accordion */}
-            <section className="pt-4 border-t border-white/[0.08]">
+            {/* 06. Calendar Display & Binding Options (Default Collapsed) */}
+            <section>
               <button
                 type="button"
+                aria-expanded={advancedPaperOpen}
                 onClick={() => setAdvancedPaperOpen((prev) => !prev)}
-                className="w-full py-2 flex items-center justify-between text-xs font-medium text-zinc-300 hover:text-white cursor-pointer"
+                className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-white/[0.03] transition-colors cursor-pointer"
               >
-                <span>裝訂邊、農曆、節氣與月相設定</span>
-                <ChevronDown
-                  className={`w-4 h-4 transition-transform ${
-                    advancedPaperOpen ? 'rotate-180' : ''
-                  }`}
-                />
+                <span className="text-xs font-semibold text-zinc-100 whitespace-nowrap">
+                  06. 顯示與裝訂
+                </span>
+                <span className="flex items-center gap-1.5 min-w-0 text-[11px] text-zinc-400">
+                  <span className="truncate">
+                    {activeDisplayFlags.length > 0 ? activeDisplayFlags.join(' · ') : '精簡數字'}
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 shrink-0 transition-transform ${
+                      advancedPaperOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </span>
               </button>
+
               {advancedPaperOpen && (
-                <div className="pt-2 space-y-2.5 text-xs text-zinc-300">
+                <div className="px-4 pb-4 pt-1 space-y-2.5 text-xs text-zinc-300">
                   <label className="flex items-center justify-between py-1 cursor-pointer">
                     <span>
                       {config.size === 'MOBILE'
-                        ? `預留鎖定畫面頂部時鐘空間 (${paper.binding} mm)`
-                        : `預留頂端線圈裝訂邊 (${paper.binding} mm)`}
+                        ? config.orientation === 'landscape'
+                          ? `預留安全邊 (${dims.bindingMm} mm)`
+                          : `頂部時鐘空間 (${dims.bindingMm} mm)`
+                        : `頂端裝訂邊 (${dims.bindingMm} mm)`}
                     </span>
                     <input
                       type="checkbox"
@@ -515,7 +717,7 @@ export function ControlSidebar({
                     />
                   </label>
                   <label className="flex items-center justify-between py-1 cursor-pointer">
-                    <span>顯示農曆日期</span>
+                    <span>農曆日期</span>
                     <input
                       type="checkbox"
                       checked={config.showLunar}
@@ -524,7 +726,7 @@ export function ControlSidebar({
                     />
                   </label>
                   <label className="flex items-center justify-between py-1 cursor-pointer">
-                    <span>顯示二十四節氣</span>
+                    <span>二十四節氣</span>
                     <input
                       type="checkbox"
                       checked={config.showSolarTerms}
@@ -533,7 +735,7 @@ export function ControlSidebar({
                     />
                   </label>
                   <label className="flex items-center justify-between py-1 cursor-pointer">
-                    <span>顯示月相圖示（朔望弦月）</span>
+                    <span>月相圖示</span>
                     <input
                       type="checkbox"
                       checked={config.showMoonPhase}
@@ -542,7 +744,7 @@ export function ControlSidebar({
                     />
                   </label>
                   <label className="flex items-center justify-between py-1 cursor-pointer">
-                    <span>顯示每月四字吉祥語</span>
+                    <span>四字吉祥語</span>
                     <input
                       type="checkbox"
                       checked={config.showBlessing}
@@ -580,7 +782,7 @@ export function ControlSidebar({
                 </div>
               )}
             </section>
-          </>
+          </div>
         )}
 
         {currentStep === 2 && (
@@ -692,37 +894,15 @@ export function ControlSidebar({
                   </button>
                 </div>
 
-                {/* Zoom Slider */}
-                <div className="space-y-1.5 text-xs pt-1">
-                  <div className="flex items-center justify-between text-zinc-400">
-                    <span>縮放倍率</span>
-                    <span className="tabular-nums text-zinc-200">
-                      {Math.round(activePhoto.zoom * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={1}
-                    max={3}
-                    step={0.02}
-                    disabled={!activePhoto.url}
-                    value={activePhoto.zoom}
-                    onChange={(e) =>
-                      onUpdatePhoto(activeMonth, { zoom: Number(e.target.value) })
-                    }
-                    className="w-full accent-white cursor-pointer"
-                    aria-label="縮放倍率"
-                  />
-                </div>
-
-                {/* Collapsible X/Y Fine-Tune */}
+                {/* Collapsible Zoom & Focus Fine-Tune */}
                 <button
                   type="button"
+                  aria-expanded={photoPositionOpen}
                   onClick={() => setPhotoPositionOpen((prev) => !prev)}
                   className="w-full pt-2 border-t border-white/[0.08] flex items-center justify-between text-[11px] text-zinc-400 hover:text-zinc-200 cursor-pointer"
                 >
-                  <span>
-                    構圖位置微調（{Math.round(activePhoto.focusX)}% · {Math.round(activePhoto.focusY)}%）
+                  <span className="tabular-nums">
+                    縮放與構圖微調（{Math.round(activePhoto.zoom * 100)}%）
                   </span>
                   <ChevronDown
                     className={`w-3.5 h-3.5 transition-transform ${
@@ -732,44 +912,67 @@ export function ControlSidebar({
                 </button>
 
                 {photoPositionOpen && (
-                  <div className="grid grid-cols-2 gap-3 pt-1">
-                    <div className="space-y-1">
-                      <div className="flex justify-between text-zinc-400 text-[11px]">
-                        <span>水平</span>
-                        <span className="tabular-nums">{Math.round(activePhoto.focusX)}%</span>
+                  <div className="space-y-3 pt-1">
+                    <div className="space-y-1 text-xs">
+                      <div className="flex items-center justify-between text-zinc-400 text-[11px]">
+                        <span>縮放倍率</span>
+                        <span className="tabular-nums text-zinc-200">
+                          {Math.round(activePhoto.zoom * 100)}%
+                        </span>
                       </div>
                       <input
                         type="range"
-                        min={0}
-                        max={100}
-                        step={0.5}
+                        min={1}
+                        max={3}
+                        step={0.02}
                         disabled={!activePhoto.url}
-                        value={activePhoto.focusX}
+                        value={activePhoto.zoom}
                         onChange={(e) =>
-                          onUpdatePhoto(activeMonth, { focusX: Number(e.target.value) })
+                          onUpdatePhoto(activeMonth, { zoom: Number(e.target.value) })
                         }
                         className="w-full accent-white cursor-pointer"
-                        aria-label="水平對焦"
+                        aria-label="縮放倍率"
                       />
                     </div>
-                    <div className="space-y-1">
-                      <div className="flex justify-between text-zinc-400 text-[11px]">
-                        <span>垂直</span>
-                        <span className="tabular-nums">{Math.round(activePhoto.focusY)}%</span>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <div className="flex justify-between text-zinc-400 text-[11px]">
+                          <span>水平</span>
+                          <span className="tabular-nums">{Math.round(activePhoto.focusX)}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={0.5}
+                          disabled={!activePhoto.url}
+                          value={activePhoto.focusX}
+                          onChange={(e) =>
+                            onUpdatePhoto(activeMonth, { focusX: Number(e.target.value) })
+                          }
+                          className="w-full accent-white cursor-pointer"
+                          aria-label="水平對焦"
+                        />
                       </div>
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        step={0.5}
-                        disabled={!activePhoto.url}
-                        value={activePhoto.focusY}
-                        onChange={(e) =>
-                          onUpdatePhoto(activeMonth, { focusY: Number(e.target.value) })
-                        }
-                        className="w-full accent-white cursor-pointer"
-                        aria-label="垂直對焦"
-                      />
+                      <div className="space-y-1">
+                        <div className="flex justify-between text-zinc-400 text-[11px]">
+                          <span>垂直</span>
+                          <span className="tabular-nums">{Math.round(activePhoto.focusY)}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={0.5}
+                          disabled={!activePhoto.url}
+                          value={activePhoto.focusY}
+                          onChange={(e) =>
+                            onUpdatePhoto(activeMonth, { focusY: Number(e.target.value) })
+                          }
+                          className="w-full accent-white cursor-pointer"
+                          aria-label="垂直對焦"
+                        />
+                      </div>
                     </div>
                   </div>
                 )}
@@ -809,7 +1012,7 @@ export function ControlSidebar({
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <label className="block text-xs text-zinc-400" htmlFor="cover-title-input">
-                    封面標題（最多 20 字）
+                    封面標題
                   </label>
                   <span className="text-[11px] text-zinc-500 tabular-nums">
                     {Array.from(config.coverTitle).length}/20
@@ -835,7 +1038,7 @@ export function ControlSidebar({
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <label className="block text-xs text-zinc-400" htmlFor="signature-input">
-                    頁尾署名（最多 40 字）
+                    頁尾署名
                   </label>
                   <span className="text-[11px] text-zinc-500 tabular-nums">
                     {Array.from(config.signature).length}/40
@@ -1190,7 +1393,7 @@ export function ControlSidebar({
                   </span>
                   <span className="flex items-center gap-1.5 text-[11px] text-zinc-400 tabular-nums">
                     <span>
-                      {paper.label} · {pageCount}頁
+                      {dims.label} · {pageCount}頁
                     </span>
                     <ChevronDown
                       className={`w-4 h-4 transition-transform ${
@@ -1204,7 +1407,7 @@ export function ControlSidebar({
                     <div className="flex items-center justify-between">
                       <span className="text-zinc-400">紙張與頁數</span>
                       <span className="text-zinc-100 font-medium tabular-nums">
-                        {paper.label} ({paper.dimensionsText}) · {pageCount} 頁
+                        {dims.label} ({dims.dimensionsText}) · {pageCount} 頁
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
@@ -1215,10 +1418,14 @@ export function ControlSidebar({
                     </div>
                     <div className="flex items-center justify-between">
                       <span className="text-zinc-400">
-                        {config.size === 'MOBILE' ? '鎖定畫面時鐘區' : '裝訂預留邊'}
+                        {config.size === 'MOBILE'
+                          ? config.orientation === 'landscape'
+                            ? '頂部安全區'
+                            : '鎖定畫面時鐘區'
+                          : '裝訂預留邊'}
                       </span>
                       <span className="text-zinc-100">
-                        {config.includeBinding ? `頂端 ${paper.binding} mm` : '無預留'}
+                        {config.includeBinding ? `頂端 ${dims.bindingMm} mm` : '無預留'}
                       </span>
                     </div>
                   </div>
@@ -1295,7 +1502,7 @@ export function ControlSidebar({
                 className="w-full min-h-[44px] px-4 py-2.5 rounded-[12px] bg-white text-zinc-950 hover:bg-zinc-200 font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <Eye className="w-4 h-4" />
-                <span>開啟預覽與輸出（一鍵全部 / 自選）</span>
+                <span>預覽與輸出</span>
               </button>
 
               {config.size === 'MOBILE' ? (
