@@ -9,12 +9,40 @@ import {
 import type { CalendarConfig, MoonPhaseKind, PhotoSlot } from '../types/calendar';
 import { getWeekHeaders, resolveBuiltInDayLabel } from './calendarDate';
 import { computeCropLayout } from './cropMath';
+import { canvasToPngBlob } from './downloadHelper';
 import { computeSheetMetrics } from './sheetLayout';
+
+function isCrossOriginHttpUrl(url: string): boolean {
+  if (!/^https?:\/\//i.test(url)) return false;
+  if (typeof window === 'undefined') return false;
+  try {
+    return new URL(url, window.location.href).origin !== window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
+async function waitForFontsWithTimeout(timeoutMs = 2500): Promise<void> {
+  if (typeof document === 'undefined' || !('fonts' in document)) return;
+  try {
+    await Promise.race([
+      document.fonts.ready.then(() => undefined),
+      new Promise<void>((resolve) => {
+        window.setTimeout(resolve, timeoutMs);
+      }),
+    ]);
+  } catch {
+    // Proceed with fallback fonts if font loading throws
+  }
+}
 
 async function loadImageElement(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (isCrossOriginHttpUrl(url)) {
+      img.crossOrigin = 'anonymous';
+    }
+    img.decoding = 'async';
     img.onload = () => resolve(img);
     img.onerror = () => reject(new Error('圖片載入失敗'));
     img.src = url;
@@ -152,7 +180,7 @@ export async function renderCalendarPageToPngBlob(
   config: CalendarConfig,
   photos: PhotoSlot[]
 ): Promise<Blob> {
-  await document.fonts.ready;
+  await waitForFontsWithTimeout(2500);
 
   const styleSpec = CALENDAR_STYLES[config.style];
   const fontSpec = FONT_PAIRINGS[config.font];
@@ -169,8 +197,13 @@ export async function renderCalendarPageToPngBlob(
   canvas.width = Math.round(mm(metrics.sheetW));
   canvas.height = Math.round(mm(metrics.sheetH));
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('無法建立畫布');
+  if (!ctx) {
+    canvas.width = 0;
+    canvas.height = 0;
+    throw new Error('無法建立畫布');
+  }
 
+  try {
   ctx.fillStyle = styleSpec.paperBg;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -614,14 +647,10 @@ export async function renderCalendarPageToPngBlob(
     }
   }
 
-  return new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (blob && blob.size > 0) resolve(blob);
-        else reject(new Error('PNG 匯出失敗（檔案為空）'));
-      },
-      'image/png',
-      1.0
-    );
-  });
+  return await canvasToPngBlob(canvas);
+  } finally {
+    // Release backing-store memory promptly so iOS Safari doesn't hit canvas RAM limits.
+    canvas.width = 0;
+    canvas.height = 0;
+  }
 }

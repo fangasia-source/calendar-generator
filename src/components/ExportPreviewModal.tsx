@@ -15,6 +15,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CALENDAR_STYLES, FONT_PAIRINGS, PAPER_SIZES } from '../data/calendar2027';
 import type { CalendarConfig, PhotoSlot } from '../types/calendar';
 import { renderCalendarPageToPngBlob } from '../utils/canvasExport';
+import {
+  blobToDataUrl,
+  buildZipBlob,
+  triggerBlobDownload,
+  type DownloadFileEntry,
+} from '../utils/downloadHelper';
 import { getPaperDimensions } from '../utils/sheetLayout';
 import { encodeConfigToShareUrl } from '../utils/shareState';
 import { BottomSheet } from './BottomSheet';
@@ -34,7 +40,14 @@ interface ExportPreviewModalProps {
   onTriggerUploadMonth: (monthIndex: number) => void;
 }
 
-type ActiveDetailSheet = 'specs' | 'check' | 'custom-export' | null;
+type ActiveDetailSheet = 'specs' | 'check' | 'custom-export' | 'saved-image' | null;
+
+interface SavedImagePreview {
+  title: string;
+  fileName: string;
+  dataUrl: string;
+  blob: Blob;
+}
 
 export function ExportPreviewModal({
   isOpen,
@@ -56,6 +69,7 @@ export function ExportPreviewModal({
   const [previewScale, setPreviewScale] = useState<number>(0.6);
   const [detailSheet, setDetailSheet] = useState<ActiveDetailSheet>(null);
   const [selectedPages, setSelectedPages] = useState<number[]>([]);
+  const [savedImage, setSavedImage] = useState<SavedImagePreview | null>(null);
   const previewContainerRef = useRef<HTMLDivElement>(null);
 
   const pageList = useMemo(
@@ -77,6 +91,7 @@ export function ExportPreviewModal({
     setCopiedLink(false);
     setDetailSheet(null);
     setBatchProgress(null);
+    setSavedImage(null);
     setSelectedPages(pageList);
   }, [isOpen, initialPageIndex, config.includeCover, pageList]);
 
@@ -156,17 +171,6 @@ export function ExportPreviewModal({
     hasDot: p > 0 && (!photos[p - 1].url || (!photos[p - 1].isSample && Math.min(photos[p - 1].w, photos[p - 1].h) < paper.minPx)),
   }));
 
-  const triggerBlobDownload = (blob: Blob, fileName: string) => {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1200);
-  };
-
   const handleDownloadCurrentPng = async () => {
     if (busyAction) return;
     setBusyAction('png');
@@ -175,8 +179,10 @@ export function ExportPreviewModal({
       const blob = await renderCalendarPageToPngBlob(pageIdx, config, photos);
       const orientSuffix = config.orientation === 'landscape' ? '-landscape' : '';
       const fileName = `2027-calendar-${pageIdx === 0 ? 'cover' : `m${String(pageIdx).padStart(2, '0')}`}-${config.size}${orientSuffix}.png`;
+      const dataUrl = await blobToDataUrl(blob);
+      setSavedImage({ title: pageTitle, fileName, dataUrl, blob });
       triggerBlobDownload(blob, fileName);
-      setFeedback(`已下載「${pageTitle}」高畫質 PNG`);
+      setFeedback(`已送出下載「${pageTitle}」PNG`);
     } catch (err) {
       setFeedback(err instanceof Error ? err.message : '匯出失敗');
     } finally {
@@ -187,30 +193,77 @@ export function ExportPreviewModal({
   const handleBatchDownloadPng = async (targets: number[]) => {
     if (busyAction || targets.length === 0) return;
     const orderedTargets = pageList.filter((p) => targets.includes(p));
+    if (orderedTargets.length === 1) {
+      const target = orderedTargets[0];
+      const label = target === 0 ? '封面' : `${target} 月`;
+      setBusyAction('batch');
+      setDetailSheet(null);
+      setFeedback(`正在合成「${label}」PNG…`);
+      try {
+        const blob = await renderCalendarPageToPngBlob(target, config, photos);
+        const orientSuffix = config.orientation === 'landscape' ? '-landscape' : '';
+        const fileName = `2027-calendar-${target === 0 ? 'cover' : `m${String(target).padStart(2, '0')}`}-${config.size}${orientSuffix}.png`;
+        const dataUrl = await blobToDataUrl(blob);
+        setSavedImage({ title: label, fileName, dataUrl, blob });
+        triggerBlobDownload(blob, fileName);
+        setFeedback(`已送出下載「${label}」PNG`);
+      } catch (err) {
+        setFeedback(err instanceof Error ? err.message : '匯出失敗');
+      } finally {
+        setBusyAction(null);
+        setBatchProgress(null);
+      }
+      return;
+    }
+
     setBusyAction('batch');
+    setSavedImage(null);
     setBatchProgress({ done: 0, total: orderedTargets.length });
     setDetailSheet(null);
     const orientSuffix = config.orientation === 'landscape' ? '-landscape' : '';
+    const entries: DownloadFileEntry[] = [];
     try {
       for (let i = 0; i < orderedTargets.length; i++) {
         const target = orderedTargets[i];
         const label = target === 0 ? '封面' : `${target} 月`;
-        setFeedback(`正在匯出 ${label}（${i + 1} / ${orderedTargets.length}）…`);
+        setFeedback(`正在合成 ${label}（${i + 1} / ${orderedTargets.length}）…`);
         const blob = await renderCalendarPageToPngBlob(target, config, photos);
         const fileName = `2027-calendar-${target === 0 ? 'cover' : `m${String(target).padStart(2, '0')}`}-${config.size}${orientSuffix}.png`;
-        triggerBlobDownload(blob, fileName);
+        entries.push({ fileName, blob });
         setBatchProgress({ done: i + 1, total: orderedTargets.length });
-        if (i < orderedTargets.length - 1) {
-          await new Promise((resolve) => setTimeout(resolve, 200));
-        }
       }
-      setFeedback(`已完成匯出 ${orderedTargets.length} 頁高畫質 PNG`);
+      setFeedback(`正在打包 ZIP（${entries.length} 頁）…`);
+      const zipBlob = await buildZipBlob(entries, (pct) => {
+        setFeedback(`正在打包 ZIP（${pct}%）…`);
+      });
+      const zipName = `2027-calendar-${config.size}${orientSuffix}-${entries.length}pages.zip`;
+      triggerBlobDownload(zipBlob, zipName);
+      setFeedback(`已下載 ZIP 壓縮包（含 ${entries.length} 頁 PNG）`);
     } catch (err) {
       setFeedback(err instanceof Error ? err.message : '批次匯出失敗');
     } finally {
       setBusyAction(null);
       setBatchProgress(null);
     }
+  };
+
+  const handleSavePreviewImageAgain = async () => {
+    if (!savedImage) return;
+    try {
+      const file = new File([savedImage.blob], savedImage.fileName, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          title: `2027 客製桌曆 · ${savedImage.title}`,
+          files: [file],
+        });
+        setFeedback('分享完成');
+        return;
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return;
+    }
+    triggerBlobDownload(savedImage.blob, savedImage.fileName);
+    setFeedback(`已重新送出下載「${savedImage.title}」PNG`);
   };
 
   const handleCopyShareLink = async () => {
@@ -389,11 +442,19 @@ export function ExportPreviewModal({
               {feedback && (
                 <div className="text-xs text-zinc-200 bg-white/[0.06] border border-white/10 rounded-[10px] px-3 py-2 flex items-center justify-between gap-2">
                   <span className="truncate">{feedback}</span>
-                  {batchProgress && (
+                  {batchProgress ? (
                     <span className="tabular-nums text-[11px] text-zinc-400 shrink-0">
                       {batchProgress.done}/{batchProgress.total}
                     </span>
-                  )}
+                  ) : savedImage && !busyAction ? (
+                    <button
+                      type="button"
+                      onClick={() => setDetailSheet('saved-image')}
+                      className="text-[11px] font-medium text-white underline underline-offset-2 shrink-0 cursor-pointer whitespace-nowrap"
+                    >
+                      長按儲存
+                    </button>
+                  ) : null}
                 </div>
               )}
 
@@ -406,7 +467,7 @@ export function ExportPreviewModal({
                     className="w-full min-h-[44px] px-4 py-2.5 rounded-[12px] bg-white text-zinc-950 hover:bg-zinc-200 font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
                   >
                     <Download className="w-4 h-4" />
-                    <span>全部下載（{pageList.length} 張）</span>
+                    <span>全部下載 ZIP（{pageList.length} 張）</span>
                   </button>
 
                   <div className="grid grid-cols-2 gap-2">
@@ -450,7 +511,7 @@ export function ExportPreviewModal({
                       className="min-h-[40px] px-3 py-2 rounded-[12px] bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.12] text-white font-medium text-xs flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>全部 PNG</span>
+                      <span>全部 ZIP</span>
                     </button>
 
                     <button
@@ -610,7 +671,11 @@ export function ExportPreviewModal({
               className="min-h-[44px] px-3 py-2 rounded-[12px] bg-white text-zinc-950 hover:bg-zinc-200 disabled:opacity-40 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Download className="w-4 h-4" />
-              <span>下載 PNG（{selectedPages.length}）</span>
+              <span>
+                {selectedPages.length > 1
+                  ? `下載 ZIP（${selectedPages.length}）`
+                  : `下載 PNG（${selectedPages.length}）`}
+              </span>
             </button>
             <button
               type="button"
@@ -674,6 +739,51 @@ export function ExportPreviewModal({
             );
           })}
         </div>
+      </BottomSheet>
+
+      {/* Bottom Sheet 4: Long-Press / Native Share Fallback for Single PNG */}
+      <BottomSheet
+        isOpen={detailSheet === 'saved-image' && savedImage !== null}
+        title={savedImage ? `儲存「${savedImage.title}」` : '儲存圖片'}
+        subtitle="若瀏覽器未自動下載，請長按下方圖片儲存"
+        onClose={() => setDetailSheet(null)}
+        footer={
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => void handleSavePreviewImageAgain()}
+              className="min-h-[44px] px-3 py-2 rounded-[12px] bg-white text-zinc-950 hover:bg-zinc-200 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Share2 className="w-4 h-4" />
+              <span>分享 / 存相簿</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (savedImage) {
+                  triggerBlobDownload(savedImage.blob, savedImage.fileName);
+                }
+              }}
+              className="min-h-[44px] px-3 py-2 rounded-[12px] bg-white/10 hover:bg-white/15 border border-white/15 text-white font-medium text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              <span>重新下載</span>
+            </button>
+          </div>
+        }
+      >
+        {savedImage && (
+          <div className="flex flex-col items-center gap-2">
+            <img
+              src={savedImage.dataUrl}
+              alt={savedImage.title}
+              className="max-h-[55vh] w-auto rounded-[10px] border border-white/10 shadow-xl select-auto"
+            />
+            <span className="text-[11px] text-zinc-400 break-all text-center">
+              {savedImage.fileName}
+            </span>
+          </div>
+        )}
       </BottomSheet>
     </>
   );

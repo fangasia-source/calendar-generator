@@ -26,6 +26,7 @@ import type {
   WizardStep,
 } from './types/calendar';
 import { renderCalendarPageToPngBlob } from './utils/canvasExport';
+import { triggerBlobDownload } from './utils/downloadHelper';
 import { getPaperDimensions } from './utils/sheetLayout';
 import {
   clearStoredAppState,
@@ -361,18 +362,12 @@ export default function App() {
     showToast(`正在合成 ${activeMonth + 1} 月高畫質 PNG…`);
     try {
       const blob = await renderCalendarPageToPngBlob(activeMonth + 1, config, photos);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
       const orientSuffix = config.orientation === 'landscape' ? '-landscape' : '';
-      a.download = `2027-calendar-m${String(activeMonth + 1).padStart(2, '0')}-${config.size}${orientSuffix}.png`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1200);
-      showToast(`已下載 ${activeMonth + 1} 月高畫質 PNG`);
-    } catch {
-      showToast('PNG 下載失敗，請稍後再試');
+      const fileName = `2027-calendar-m${String(activeMonth + 1).padStart(2, '0')}-${config.size}${orientSuffix}.png`;
+      triggerBlobDownload(blob, fileName);
+      showToast(`已下載 ${activeMonth + 1} 月 PNG（若未出現請開啟「預覽與輸出」長按儲存）`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'PNG 下載失敗，請稍後再試');
     } finally {
       setExportingPng(false);
     }
@@ -410,7 +405,7 @@ export default function App() {
     !config.includeCover && singlePageIndex === 0 ? 1 : singlePageIndex;
 
   return (
-    <div className="min-h-screen bg-[#0A0A0C] text-zinc-100 flex flex-col overflow-x-clip">
+    <div className="min-h-screen bg-[#0A0A0C] text-zinc-100 flex flex-col overflow-x-clip print:overflow-visible print:min-h-0">
       {/* Hidden File Inputs */}
       <input
         ref={bulkInputRef}
